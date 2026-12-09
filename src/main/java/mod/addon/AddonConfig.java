@@ -214,8 +214,12 @@ public class AddonConfig {
 
     // === 9. Opt-In Clan Stats Sharing & Optional Contacts ===
     public boolean clanShareConfirmed = false;
+    public boolean shareClanPoints    = true;
+    public boolean shareClanGold      = true;
     public long    totalBlocksMined   = 0L;
     public long    cachedClanPoints   = 0L;
+    public long    cachedClanGold     = 0L;
+    public long    totalBossesKilled  = 0L;
     public String  contactTelegram    = "";
     public String  contactDiscord     = "";
 
@@ -358,8 +362,10 @@ public class AddonConfig {
             }
         }
 
-        totalBlocksMined = Math.max(0L, totalBlocksMined);
-        cachedClanPoints = Math.max(0L, cachedClanPoints);
+        totalBlocksMined  = Math.max(0L, totalBlocksMined);
+        cachedClanPoints  = Math.max(0L, cachedClanPoints);
+        cachedClanGold    = Math.max(0L, cachedClanGold);
+        totalBossesKilled = Math.max(0L, totalBossesKilled);
 
         if (contactTelegram == null) contactTelegram = "";
         else contactTelegram = contactTelegram.trim();

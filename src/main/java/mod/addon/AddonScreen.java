@@ -264,34 +264,39 @@ public class AddonScreen extends Screen {
     }
 
     private void drawTabClanSync(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
-        drawCardFrame(gfx, x, y, w, h, "КЛАН & ШЕЙР ОЧКОВ");
-        int cy = y + 21;
+        drawCardFrame(gfx, x, y, w, h, "КЛАН: ОЧКИ, ЗОЛОТО & БОССЫ");
+        int cy = y + 20;
         int boxX = x + 6;
         int boxW = w - 12;
 
-        // 1. Explicit Clan Points Share Confirmation Block
+        // 1. Explicit Clan Points & Gold Share Confirmation Block
         if (!cfg.clanShareConfirmed) {
-            AddonUiTheme.fillRounded(gfx, boxX, cy, boxW, 46, 0xFF171016);
-            AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, 46, 0xFF6B2030);
-            gfx.text(this.font, "§eШейр очков клана не подтверждён", boxX + 7, cy + 6, AddonUiTheme.WHITE_PURE);
-            gfx.text(this.font, "§7Без вашего подтверждения статистика", boxX + 7, cy + 19, AddonUiTheme.TEXT_MUTED);
-            gfx.text(this.font, "§7и очки клана на сайт не передаются.", boxX + 7, cy + 30, AddonUiTheme.TEXT_MUTED);
-            cy += 50;
+            AddonUiTheme.fillRounded(gfx, boxX, cy, boxW, 36, 0xFF171016);
+            AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, 36, 0xFF6B2030);
+            gfx.text(this.font, "§eШейр очков и золота не подтверждён", boxX + 7, cy + 5, AddonUiTheme.WHITE_PURE);
+            gfx.text(this.font, "§7Подтвердите передачу данных на сайт клана", boxX + 7, cy + 16, AddonUiTheme.TEXT_MUTED);
+            gfx.text(this.font, "§7(до этого запросы не отправляются).", boxX + 7, cy + 25, AddonUiTheme.TEXT_DIM);
+            cy += 39;
 
-            drawActionBtn(gfx, 150, boxX, cy, boxW, 18, "Подтвердить шейр очков клана", true, mx, my);
-            if (isRowHovered(boxX, cy, boxW, 18, mx, my)) {
-                hoverTooltip = "Включить передачу клановых очков, АФК, блоков и онлайна в панель клана";
-            }
-            cy += 22;
-        } else {
-            drawToggleRow(gfx, 150, boxX, cy, boxW, 17, "Шейр клановых очков активен", true, mx, my);
+            drawActionBtn(gfx, 150, boxX, cy, boxW, 17, "Подтвердить шейр очков и золота", true, mx, my);
             if (isRowHovered(boxX, cy, boxW, 17, mx, my)) {
-                hoverTooltip = "Нажми, чтобы в любой момент отключить отправку статистики клана";
+                hoverTooltip = "Подтвердить отправку клановых очков, золота, боссов, блоков и АФК";
             }
             cy += 20;
+        } else {
+            drawToggleRow(gfx, 150, boxX, cy, boxW, 15, "Шейр статистики клана активен", true, mx, my);
+            cy += 17;
 
-            AddonUiTheme.fillRounded(gfx, boxX, cy, boxW, 15, AddonUiTheme.BG_LIST);
-            AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, 15, AddonUiTheme.BORDER_SUBTLE);
+            int halfChip = (boxW - 4) / 2;
+            drawMiniToggleChip(gfx, 156, boxX, cy, halfChip, 13, "Шейр очков (КО)", cfg.shareClanPoints, mx, my);
+            drawMiniToggleChip(gfx, 157, boxX + halfChip + 4, cy, boxW - halfChip - 4, 13, "Шейр золота", cfg.shareClanGold, mx, my);
+            if (isRowHovered(boxX, cy, boxW, 13, mx, my)) {
+                hoverTooltip = "Можно отдельно включать и отключать шейр клановых очков и золота";
+            }
+            cy += 16;
+
+            AddonUiTheme.fillRounded(gfx, boxX, cy, boxW, 13, AddonUiTheme.BG_LIST);
+            AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, 13, AddonUiTheme.BORDER_SUBTLE);
             String connStr;
             if (System.currentTimeMillis() < clanSyncedUntilMs && AddonRemoteSync.isLastConnectionOk()) {
                 connStr = "§a● Данные отправлены на сайт клана";
@@ -302,71 +307,107 @@ public class AddonScreen extends Screen {
             } else {
                 connStr = "§c● Нет ответа от сервера панели";
             }
-            gfx.text(this.font, connStr, boxX + 6, cy + 4, AddonUiTheme.WHITE_PURE);
-            cy += 19;
+            gfx.text(this.font, connStr, boxX + 6, cy + 3, AddonUiTheme.WHITE_PURE);
+            cy += 16;
         }
 
         // 2. Live Player & Clan Metrics Box
-        int statsH = (y + h - 24) - cy;
+        int statsH = (y + h - 22) - cy;
         AddonUiTheme.fillRounded(gfx, boxX, cy, boxW, statsH, AddonUiTheme.BG_LIST);
         AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, statsH, AddonUiTheme.BORDER_SUBTLE);
 
-        int ry = cy + 6;
+        int ry = cy + 5;
         String curNick = resolveShownPlayerNick();
         int lvl = AddonRemoteSync.getDetectedLevel();
-        String nickStr = "Игрок: §f" + trimTextStart(curNick, 96) + (lvl > 0 ? (" §8• §7Ур. §e" + lvl) : " §8• §7Ур. —");
+        String nickStr = "Игрок: §f" + trimTextStart(curNick, 98) + (lvl > 0 ? (" §8• §7Ур. §e" + lvl) : " §8• §7Ур. —");
         gfx.text(this.font, nickStr, boxX + 7, ry, AddonUiTheme.TEXT_MUTED);
-        ry += 16;
+        ry += 14;
 
-        // Clan Points Row (auto-detected + clickable input + /clan scan button)
+        // Row A: Clan Points (+76 клановых очков from chat + /clan scan)
         gfx.text(this.font, "Очки клана:", boxX + 7, ry + 3, AddonUiTheme.TEXT_MUTED);
         boolean edPts = (editingTextTarget == 8);
-        int ptsX = boxX + 70;
-        int ptsW = boxW - 128;
-        boolean ptsHov = isRowHovered(ptsX, ry, ptsW, 14, mx, my);
-        AddonUiTheme.fillRounded(gfx, ptsX, ry, ptsW, 14, edPts ? 0xFF34101B : (ptsHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
-        AddonUiTheme.drawRoundedOutline(gfx, ptsX, ry, ptsW, 14, edPts ? AddonUiTheme.WHITE_PURE : 0xFF4A1D2B);
+        int valX = boxX + 68;
+        int valW = boxW - 118;
+        boolean ptsHov = isRowHovered(valX, ry, valW, 13, mx, my);
+        AddonUiTheme.fillRounded(gfx, valX, ry, valW, 13, edPts ? 0xFF34101B : (ptsHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
+        AddonUiTheme.drawRoundedOutline(gfx, valX, ry, valW, 13, edPts ? AddonUiTheme.WHITE_PURE : 0xFF4A1D2B);
+        long sessPts = AddonRemoteSync.getSessionClanPoints();
         String ptsShown = edPts
-                ? ("§f" + trimTextEnd(textEditBuf, ptsW - 12) + "§c_")
-                : ("§c" + formatNumberSpaces(AddonRemoteSync.getClanPoints()) + " §7КО");
-        gfx.text(this.font, ptsShown, ptsX + 5, ry + 3, AddonUiTheme.WHITE_PURE);
-        hits.add(new HitBox(151, ptsX, ry, ptsW, 14, 3, 0, 0));
+                ? ("§f" + trimTextEnd(textEditBuf, valW - 12) + "§c_")
+                : ("§c" + formatNumberSpaces(AddonRemoteSync.getClanPoints()) + (sessPts > 0 ? (" §8(+" + sessPts + ")") : " §7КО"));
+        gfx.text(this.font, trimTextStart(ptsShown, valW - 8), valX + 5, ry + 3, AddonUiTheme.WHITE_PURE);
+        hits.add(new HitBox(151, valX, ry, valW, 13, 3, 0, 0));
         if (ptsHov) {
-            hoverTooltip = "Определяется автоматически из /clan, скорборда и чата (клик — ввести вручную)";
+            hoverTooltip = "Автоматически плюсует +КО с боссов в чате и из /stats (клик — ввод вручную)";
+        }
+        drawMiniBtn(gfx, 152, boxX + boxW - 46, ry, 40, 13, "/clan", mx, my);
+        if (isRowHovered(boxX + boxW - 46, ry, 40, 13, mx, my)) {
+            hoverTooltip = "Открыть /clan в игре";
+        }
+        ry += 16;
+
+        // Row B: Clan Gold (+X золота / кланового золота from boss kills + /stats scan)
+        gfx.text(this.font, "Золото:", boxX + 7, ry + 3, AddonUiTheme.TEXT_MUTED);
+        boolean edGold = (editingTextTarget == 9);
+        boolean goldHov = isRowHovered(valX, ry, valW, 13, mx, my);
+        AddonUiTheme.fillRounded(gfx, valX, ry, valW, 13, edGold ? 0xFF34101B : (goldHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
+        AddonUiTheme.drawRoundedOutline(gfx, valX, ry, valW, 13, edGold ? AddonUiTheme.WHITE_PURE : 0xFF524018);
+        long sessGold = AddonRemoteSync.getSessionClanGold();
+        String goldShown = edGold
+                ? ("§f" + trimTextEnd(textEditBuf, valW - 12) + "§c_")
+                : ("§6" + formatNumberSpaces(AddonRemoteSync.getClanGold()) + (sessGold > 0 ? (" §8(+" + sessGold + ")") : ""));
+        gfx.text(this.font, trimTextStart(goldShown, valW - 8), valX + 5, ry + 3, AddonUiTheme.WHITE_PURE);
+        hits.add(new HitBox(158, valX, ry, valW, 13, 3, 0, 0));
+        if (goldHov) {
+            hoverTooltip = "Автоматически плюсует +золото при убийстве боссов в чате (клик — ввод вручную)";
+        }
+        drawMiniBtn(gfx, 159, boxX + boxW - 46, ry, 40, 13, "/stats", mx, my);
+        if (isRowHovered(boxX + boxW - 46, ry, 40, 13, mx, my)) {
+            hoverTooltip = "Открыть внутриигровую статистику (/stats) для точной сверки боссов и блоков";
+        }
+        ry += 16;
+
+        // Row C: Bosses Killed (auto-calibrated from /stats + real bosses dropping КО)
+        gfx.text(this.font, "Боссы:", boxX + 7, ry + 3, AddonUiTheme.TEXT_MUTED);
+        boolean edBoss = (editingTextTarget == 10);
+        int bossW = 64;
+        boolean bossHov = isRowHovered(valX, ry, bossW, 13, mx, my);
+        AddonUiTheme.fillRounded(gfx, valX, ry, bossW, 13, edBoss ? 0xFF34101B : (bossHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
+        AddonUiTheme.drawRoundedOutline(gfx, valX, ry, bossW, 13, edBoss ? AddonUiTheme.WHITE_PURE : AddonUiTheme.BORDER_SUBTLE);
+        long sessBoss = AddonRemoteSync.getSessionBossesKilled();
+        String bossShown = edBoss
+                ? ("§f" + trimTextEnd(textEditBuf, bossW - 10) + "§c_")
+                : ("§d" + formatNumberSpaces(AddonRemoteSync.getBossesKilled()) + (sessBoss > 0 ? (" §8+" + sessBoss) : ""));
+        gfx.text(this.font, trimTextStart(bossShown, bossW - 6), valX + 5, ry + 3, AddonUiTheme.WHITE_PURE);
+        hits.add(new HitBox(160, valX, ry, bossW, 13, 3, 0, 0));
+        if (bossHov) {
+            hoverTooltip = "Считает только боссов с дропом К.О. и сверяется с внутриигровой статистикой (/stats)";
         }
 
-        drawMiniBtn(gfx, 152, boxX + boxW - 54, ry, 48, 14, "Скан /clan", mx, my);
-        if (isRowHovered(boxX + boxW - 54, ry, 48, 14, mx, my)) {
-            hoverTooltip = "Отправить /clan в игре для автоматического считывания клановых очков";
-        }
-        ry += 19;
+        String blkShort = "§7Блоки: §b" + formatNumberSpaces(AddonRemoteSync.getTotalBlocksMined());
+        gfx.text(this.font, trimTextStart(blkShort, boxW - 143), valX + bossW + 5, ry + 3, AddonUiTheme.TEXT_MUTED);
+        ry += 16;
 
-        // Blocks Mined Row
-        long totalBlocks = AddonRemoteSync.getTotalBlocksMined();
-        long sessBlocks  = AddonRemoteSync.getSessionBlocksMined();
-        String blkLine = "Вскопано: §b" + formatNumberSpaces(totalBlocks)
-                + (sessBlocks > 0 ? (" §8(+" + formatNumberSpaces(sessBlocks) + " сессия)") : " §7бл.");
-        gfx.text(this.font, trimTextStart(blkLine, boxW - 14), boxX + 7, ry, AddonUiTheme.TEXT_MUTED);
-        ry += 15;
-
-        // AFK Minutes Row
+        // Row D: AFK Minutes
         int afkMin = AddonRemoteSync.getAfkMinutes();
         int afkSec = AddonRemoteSync.getAfkSeconds();
-        String afkLine;
-        if (afkMin >= 1) {
-            afkLine = "Статус АФК: §eСтоит АФК " + afkMin + " мин";
-        } else {
-            afkLine = "Статус АФК: §aАктивен §8(бездействие " + afkSec + " сек)";
-        }
+        String afkLine = afkMin >= 1
+                ? ("АФК: §eСтоит АФК " + afkMin + " мин")
+                : ("АФК: §aАктивен §8(бездействие " + afkSec + " сек)");
         gfx.text(this.font, trimTextStart(afkLine, boxW - 14), boxX + 7, ry, AddonUiTheme.TEXT_MUTED);
+        ry += 12;
 
-        int botY = y + h - 20;
+        if (ry + 8 <= cy + statsH) {
+            gfx.text(this.font, "§8Считает +КО/+золото в чате и меню статы", boxX + 7, ry, AddonUiTheme.TEXT_DIM);
+        }
+
+        int botY = y + h - 19;
         String syncLbl = cfg.clanShareConfirmed ? "Обновить статистику на сайте" : "§8Подтвердите шейр выше для отправки";
-        drawActionBtn(gfx, 153, boxX, botY, boxW, 16, syncLbl, false, mx, my);
+        drawActionBtn(gfx, 153, boxX, botY, boxW, 15, syncLbl, false, mx, my);
     }
 
     private void drawTabClanContactsInfo(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
-        drawCardFrame(gfx, x, y, w, h, "КОНТАКТЫ & ЧТО ПЕРЕДАЁТСЯ");
+        drawCardFrame(gfx, x, y, w, h, "КОНТАКТЫ & ДАННЫЕ ШЕЙРА");
         int cy = y + 21;
         int boxX = x + 6;
         int boxW = w - 12;
@@ -398,12 +439,12 @@ public class AddonScreen extends Screen {
         AddonUiTheme.drawRoundedOutline(gfx, boxX, cy, boxW, infoH, AddonUiTheme.BORDER_SUBTLE);
 
         int iy = cy + 6;
-        gfx.text(this.font, "§fДанные шейра клана:", boxX + 7, iy, AddonUiTheme.WHITE_PURE); iy += 13;
-        gfx.text(this.font, "§7• Ник, онлайн-статус и сервер", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 12;
-        gfx.text(this.font, "§7• Количество клановых очков", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 12;
-        gfx.text(this.font, "§7• Уровень и вскопанные блоки", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 12;
-        gfx.text(this.font, "§7• Сколько минут игрок стоит АФК", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 12;
-        gfx.text(this.font, "§7• TG и Discord (если указаны)", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 14;
+        gfx.text(this.font, "§fКак собираются данные:", boxX + 7, iy, AddonUiTheme.WHITE_PURE); iy += 12;
+        gfx.text(this.font, "§7• +КО и +золото с боссов из чата", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 11;
+        gfx.text(this.font, "§7• Сверка боссов/блоков из меню статы", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 11;
+        gfx.text(this.font, "§7• Мелкие боссы без К.О. игнорируются", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 11;
+        gfx.text(this.font, "§7• Ник, уровень, онлайн и минуты АФК", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 11;
+        gfx.text(this.font, "§7• TG и Discord (по желанию)", boxX + 7, iy, AddonUiTheme.TEXT_MUTED); iy += 13;
         gfx.text(this.font, "§8Пароли и токены не собираются.", boxX + 7, iy, AddonUiTheme.TEXT_DIM);
     }
 
@@ -1311,6 +1352,14 @@ public class AddonScreen extends Screen {
             editingTextTarget = 8;
             long curPts = AddonRemoteSync.getClanPoints();
             textEditBuf = curPts > 0 ? Long.toString(curPts) : "";
+        } else if (hitId == 158) {
+            editingTextTarget = 9;
+            long curGold = AddonRemoteSync.getClanGold();
+            textEditBuf = curGold > 0 ? Long.toString(curGold) : "";
+        } else if (hitId == 160) {
+            editingTextTarget = 10;
+            long curBosses = AddonRemoteSync.getBossesKilled();
+            textEditBuf = curBosses > 0 ? Long.toString(curBosses) : "";
         } else if (hitId >= 5000 && hitId < 6000) {
             int idx = hitId - 5000;
             if (idx >= 0 && idx < cfg.commandBinds.size()) {
@@ -1479,7 +1528,7 @@ public class AddonScreen extends Screen {
         if (target == 4) return 32;
         if (target == 5) return 18;
         if (target == 6 || target == 7) return 64;
-        if (target == 8) return 12;
+        if (target == 8 || target == 9 || target == 10) return 12;
         if (target >= 2000 && target < 3000) return 28;
         return 240;
     }
@@ -1498,7 +1547,7 @@ public class AddonScreen extends Screen {
                 }
             }
             return true;
-        } else if (editingTextTarget == 8) {
+        } else if (editingTextTarget == 8 || editingTextTarget == 9 || editingTextTarget == 10) {
             for (int i = 0; i < s.length(); i++) {
                 char c = s.charAt(i);
                 if (c >= '0' && c <= '9' && textEditBuf.length() < 10) {
@@ -1569,6 +1618,22 @@ public class AddonScreen extends Screen {
                 clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
             } else if (textEditBuf.isBlank()) {
                 AddonRemoteSync.setManualClanPoints(0L);
+            }
+        } else if (target == 9) {
+            long parsed = AddonRemoteSync.parseCompactNumber(textEditBuf.trim());
+            if (parsed >= 0) {
+                AddonRemoteSync.setManualClanGold(parsed);
+                clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
+            } else if (textEditBuf.isBlank()) {
+                AddonRemoteSync.setManualClanGold(0L);
+            }
+        } else if (target == 10) {
+            long parsed = AddonRemoteSync.parseCompactNumber(textEditBuf.trim());
+            if (parsed >= 0) {
+                AddonRemoteSync.setManualBossesKilled(parsed);
+                clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
+            } else if (textEditBuf.isBlank()) {
+                AddonRemoteSync.setManualBossesKilled(0L);
             }
         } else if (target >= 1000 && target < 2000) {
             int idx = target - 1000;
@@ -1647,15 +1712,33 @@ public class AddonScreen extends Screen {
 
         if (id == 150) {
             cfg.clanShareConfirmed = !cfg.clanShareConfirmed;
+            if (cfg.clanShareConfirmed && !cfg.shareClanPoints && !cfg.shareClanGold) {
+                cfg.shareClanPoints = true;
+                cfg.shareClanGold = true;
+            }
             cfg.save();
             if (cfg.clanShareConfirmed) {
                 clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
                 AddonRemoteSync.triggerImmediateSync();
-                AddonClient.notifyChat("§aШейр клановых очков и статистики включён.");
+                AddonClient.notifyChat("§aШейр очков, золота и статистики клана включён.");
             } else {
                 AddonRemoteSync.sendOptOutOfflinePing();
-                AddonClient.notifyChat("§7Шейр клановых очков отключён.");
+                AddonClient.notifyChat("§7Шейр статистики клана отключён.");
             }
+            return;
+        }
+        if (id == 156) {
+            cfg.shareClanPoints = !cfg.shareClanPoints;
+            cfg.save();
+            clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
+            AddonRemoteSync.markForceOverwriteAndSync();
+            return;
+        }
+        if (id == 157) {
+            cfg.shareClanGold = !cfg.shareClanGold;
+            cfg.save();
+            clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
+            AddonRemoteSync.markForceOverwriteAndSync();
             return;
         }
         if (id == 152) {
@@ -1663,13 +1746,22 @@ public class AddonScreen extends Screen {
                 AddonClient.notifyChat("§aКоманда /clan отправлена — очки клана считаются автоматически.");
                 onClose();
             } else {
-                AddonClient.notifyChat("§7Зайди на сервер, чтобы считать очки через /clan.");
+                AddonClient.notifyChat("§7Зайди на сервер, чтобы считать данные через /clan.");
+            }
+            return;
+        }
+        if (id == 159) {
+            if (AddonRemoteSync.requestStatsScanInGame()) {
+                AddonClient.notifyChat("§aОткрыта статистика (/stats) — боссы и блоки сверятся автоматически.");
+                onClose();
+            } else {
+                AddonClient.notifyChat("§7Зайди на сервер, чтобы открыть /stats.");
             }
             return;
         }
         if (id == 153) {
             if (!cfg.clanShareConfirmed) {
-                AddonClient.notifyChat("§eСначала нажми «Подтвердить шейр очков клана» выше.");
+                AddonClient.notifyChat("§eСначала нажми «Подтвердить шейр очков и золота» выше.");
                 return;
             }
             clanSyncedUntilMs = System.currentTimeMillis() + 3000L;
