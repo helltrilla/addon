@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "addon",
+  "version": "${version}",
+  "name": "Addon",
+  "description": "Client utility mod for Minecraft 26.2.",
+  "authors": [
+    "helltrilla"
+  ],
+  "contact": {
+    "homepage": "https://github.com/helltrilla/addon",
+    "sources": "https://github.com/helltrilla/addon"
+  },
+  "license": "MIT",
+  "icon": "assets/addon/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "mod.addon.AddonClient"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "addon.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": ">=26.2",
+    "java": ">=25"
+  }
+}

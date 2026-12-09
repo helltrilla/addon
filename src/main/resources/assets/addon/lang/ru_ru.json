@@ -1,0 +1,10 @@
+{
+  "key.category.addon.controls": "Addon",
+  "key.categories.addon.controls": "Addon",
+  "key.addon.open_gui": "Открыть меню мода",
+  "key.addon.toggle_clicker": "Автокликер (Вкл / Выкл)",
+  "key.addon.toggle_xray": "X-Ray блоки (Вкл / Выкл)",
+  "key.addon.pick_xray": "X-Ray: блок по прицелу",
+  "key.addon.minimap_zoom_out": "Мини-карта: отдалить (-)",
+  "key.addon.minimap_zoom_in": "Мини-карта: приблизить (+)"
+}

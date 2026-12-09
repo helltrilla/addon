@@ -1,0 +1,31 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "addon:font/clan_badge.png",
+      "ascent": 8,
+      "height": 10,
+      "chars": [
+        "\ue001"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "addon:font/clan_mini.png",
+      "ascent": 6,
+      "height": 7,
+      "chars": [
+        "\ue002"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "addon:font/enemy_mini.png",
+      "ascent": 6,
+      "height": 7,
+      "chars": [
+        "\ue003"
+      ]
+    }
+  ]
+}

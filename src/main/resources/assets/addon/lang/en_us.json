@@ -1,0 +1,10 @@
+{
+  "key.category.addon.controls": "Addon",
+  "key.categories.addon.controls": "Addon",
+  "key.addon.open_gui": "Open Mod Menu",
+  "key.addon.toggle_clicker": "AutoClicker (Toggle)",
+  "key.addon.toggle_xray": "X-Ray Blocks (Toggle)",
+  "key.addon.pick_xray": "X-Ray: Pick Target Block",
+  "key.addon.minimap_zoom_out": "Minimap: Zoom Out (-)",
+  "key.addon.minimap_zoom_in": "Minimap: Zoom In (+)"
+}
