@@ -1,5 +1,6 @@
 package mod.addon;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
@@ -28,8 +29,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,6 +46,9 @@ public final class AddonRemoteSync {
     private static final long HEARTBEAT_INTERVAL_MS = 25_000L;
     private static final long SAMPLE_INTERVAL_MS    = 1_500L;
     private static final long SAVE_FLUSH_MS         = 15_000L;
+
+    private record BossContributionEvent(String nick, String boss, long points, long capturedAtMs, int burstSeq) {
+    }
 
     private static final Pattern BRACKET_LVL_PATTERN = Pattern.compile("\\[(\\d{1,5})]");
     private static final Pattern TEXT_LVL_PATTERN    = Pattern.compile(
@@ -77,6 +83,42 @@ public final class AddonRemoteSync {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
+    // 1b. Boss Clan Points Contribution Chat Patterns (e.g. "Nick отдал 500 клановых очков в босса \"Название\"")
+    private static final String CONTRIB_PREFIX =
+            "^(?:(?:\\[[^\\]]{1,24}]|[!•▪▸»>|]|(?:клан|босс|рейд|система)\\s*[:»>|\\-])\\s*)*(?:игрок\\s+)?";
+    private static final String CONTRIB_ACTOR = "(вы|[A-Za-z0-9_]{3,16})";
+    private static final String CONTRIB_VERB =
+            "\\s+(?:отдал[аи]?|вложил[аи]?|влил[аи]?|вн[её]с(?:ла|ли)?|пожертвовал[аи]?|передал[аи]?|потратил[аи]?)\\s+";
+    private static final String CONTRIB_NUM =
+            "([0-9][0-9.,]*(?:\\s[0-9]{3})*(?:\\s*(?:[kкmм]|тыс\\.?))?)";
+    private static final String CONTRIB_ICON_OPT =
+            "\\s*(?:[^0-9A-Za-zА-Яа-яЁё+\\-\\n\"«»]{0,4}\\s*)?";
+    private static final String CONTRIB_UNIT =
+            "(?:кланов\\S*\\s+очк\\S*|очк\\S*\\s+клана|к\\.?\\s*о\\.?|очк(?:ов|а|и|о))";
+    private static final String CONTRIB_TO_BOSS =
+            "(?:(?:в|на|для)\\s+)?(?:кланов\\S*\\s+|рейдов\\S*\\s+)?босс(?:а|у)\\s+";
+    private static final String CONTRIB_BOSS_END =
+            "(?:\"([^\"]{1,56})\"|«([^»]{1,56})»|“([^”]{1,56})”|'([^']{1,56})'|\\[([^\\]]{1,56})]|([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 _\\-]{1,42}?))(?=$|\\s*[!.,;(])";
+    private static final String CONTRIB_BOSS_MID =
+            "(?:\"([^\"]{1,56})\"|«([^»]{1,56})»|“([^”]{1,56})”|'([^']{1,56})'|\\[([^\\]]{1,56})]|([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 _\\-]{1,42}?))";
+
+    private static final Pattern BOSS_CONTRIB_PAT_A1 = Pattern.compile(
+            CONTRIB_PREFIX + CONTRIB_ACTOR + CONTRIB_VERB + CONTRIB_NUM + CONTRIB_ICON_OPT + CONTRIB_UNIT + "\\s+" + CONTRIB_TO_BOSS + CONTRIB_BOSS_END,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    private static final Pattern BOSS_CONTRIB_PAT_A2 = Pattern.compile(
+            CONTRIB_PREFIX + CONTRIB_ACTOR + CONTRIB_VERB + CONTRIB_UNIT + "\\s*[:(\\-—]?\\s*" + CONTRIB_NUM + "\\)?\\s+" + CONTRIB_TO_BOSS + CONTRIB_BOSS_END,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    private static final Pattern BOSS_CONTRIB_PAT_B1 = Pattern.compile(
+            CONTRIB_PREFIX + CONTRIB_ACTOR + CONTRIB_VERB + CONTRIB_TO_BOSS + CONTRIB_BOSS_MID + "\\s*[:\\-—]?\\s*" + CONTRIB_NUM + CONTRIB_ICON_OPT + CONTRIB_UNIT,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    private static final Pattern BOSS_CONTRIB_PAT_B2 = Pattern.compile(
+            CONTRIB_PREFIX + CONTRIB_ACTOR + CONTRIB_VERB + CONTRIB_UNIT + "\\s+" + CONTRIB_TO_BOSS + CONTRIB_BOSS_MID + "\\s*[:(\\-—]\\s*" + CONTRIB_NUM + "\\)?",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
     // 2. Total / In-Game Statistics GUI & Scoreboard Patterns
     private static final Pattern TOTAL_POINTS_LINE_PATTERN = Pattern.compile(
             "(?:кланов\\S*\\s+очк\\S*|очк\\S*\\s+клана|ваш\\s+вклад|личный\\s+вклад|вклад\\s+в\\s+клан|заработан\\S*\\s+(?:кланов\\S*\\s+)?очк\\S*|\\bк\\.?\\s*о\\.?)\\s*[:\\-—»]\\s*([0-9][0-9\\s.,]*\\s*(?:[kкmмbб]|тыс\\.?|млн\\.?|млрд\\.?)?)",
@@ -105,7 +147,7 @@ public final class AddonRemoteSync {
 
     // Anti-spoof: filters out player-authored chat lines (global/local/clan/PM)
     private static final Pattern PLAYER_CHAT_SENDER_PATTERN = Pattern.compile(
-            "^(?:\\[[^\\]]{1,28}]\\s*)*<?[A-Za-z0-9_]{3,16}>?\\s*(?:[:»>]|->|шепчет).*"
+            "^(?:\\[[^\\]]{1,28}]\\s*)*(?:[А-Яа-яЁёA-Za-z0-9_]{2,20}\\s+){0,2}<?[A-Za-z0-9_]{3,16}>?\\s*(?:[:»>]|->|шепчет)\\s+.*"
     );
 
     private static final int[] WATCHED_KEYS = {
@@ -134,6 +176,15 @@ public final class AddonRemoteSync {
     private static final AtomicLong    sessionClanPoints = new AtomicLong(0L);
     private static final AtomicLong    sessionClanGold   = new AtomicLong(0L);
     private static final AtomicLong    sessionBosses     = new AtomicLong(0L);
+
+    private static final ConcurrentLinkedDeque<BossContributionEvent> PENDING_CONTRIBUTIONS = new ConcurrentLinkedDeque<>();
+    private static final List<BossContributionEvent> RECENT_CONTRIB_BURSTS = new ArrayList<>();
+    private static volatile long    pendingContribFlushAtMs = 0L;
+    private static volatile String  lastContribNick         = "";
+    private static volatile String  lastContribBoss         = "";
+    private static volatile long    lastContribPoints       = 0L;
+    private static volatile long    lastContribMs           = 0L;
+    private static volatile boolean lastContribWasSelfWord  = false;
 
     private static volatile boolean configDirty      = false;
     private static long             lastConfigSaveMs = 0L;
@@ -363,8 +414,13 @@ public final class AddonRemoteSync {
         }
 
         AddonConfig cfg = AddonClient.CONFIG;
-        if (cfg != null && cfg.clanShareConfirmed) {
-            if (now - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS && !cachedNick.isEmpty()) {
+        if (cfg != null && cfg.clanShareConfirmed && !cachedNick.isEmpty()) {
+            long flushAt = pendingContribFlushAtMs;
+            if (flushAt > 0L && now >= flushAt && !PENDING_CONTRIBUTIONS.isEmpty()) {
+                pendingContribFlushAtMs = 0L;
+                lastHeartbeatMs = now;
+                dispatchHeartbeatAsync(false);
+            } else if (now - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
                 lastHeartbeatMs = now;
                 dispatchHeartbeatAsync(false);
             }
@@ -498,12 +554,14 @@ public final class AddonRemoteSync {
         if (cfg == null || sbLines.isEmpty()) return;
 
         for (String line : sbLines) {
-            Matcher pm = TOTAL_POINTS_LINE_PATTERN.matcher(line);
-            if (pm.find()) {
-                long pts = parseCompactNumber(pm.group(1));
-                if (pts > cfg.cachedClanPoints) {
-                    cfg.cachedClanPoints = pts;
-                    configDirty = true;
+            if (cfg.lastAppliedPointsRev == 0L) {
+                Matcher pm = TOTAL_POINTS_LINE_PATTERN.matcher(line);
+                if (pm.find()) {
+                    long pts = parseCompactNumber(pm.group(1));
+                    if (pts > cfg.cachedClanPoints) {
+                        cfg.cachedClanPoints = pts;
+                        configDirty = true;
+                    }
                 }
             }
 
@@ -610,13 +668,15 @@ public final class AddonRemoteSync {
                         }
                     }
 
-                    // 3. Personal Clan Points (only from player's own stats/head so whole-clan total isn't mistaken for 1 player)
-                    Matcher ptM = SELF_SLOT_POINTS_PATTERN.matcher(line);
-                    if (ptM.find()) {
-                        long val = parseCompactNumber(ptM.group(1));
-                        if (val > cfg.cachedClanPoints) {
-                            cfg.cachedClanPoints = val;
-                            configDirty = true;
+                    // 3. Personal Clan Points (only before any website admin КО reset/override so resets aren't undone!)
+                    if (cfg.lastAppliedPointsRev == 0L) {
+                        Matcher ptM = SELF_SLOT_POINTS_PATTERN.matcher(line);
+                        if (ptM.find()) {
+                            long val = parseCompactNumber(ptM.group(1));
+                            if (val > cfg.cachedClanPoints) {
+                                cfg.cachedClanPoints = val;
+                                configDirty = true;
+                            }
                         }
                     }
 
@@ -635,23 +695,31 @@ public final class AddonRemoteSync {
     }
 
     /**
-     * Parses real-time boss reward drops in chat:
+     * Parses real-time boss reward drops & clan boss КО contributions in chat:
+     * - "<Nick> отдал <N> клановых очков в босса \"<Boss>\"" -> queues BossContributionEvent for website Excel table
      * - "+76 клановых очков" -> adds +76 to Clan Points
      * - "+120 кланового золота" (or "+120 золота" during boss kill burst) -> adds +120 to Clan Gold
      * - Correlates "Вы убили босса ..." + "+X клановых очков" within ±4s so ONLY real bosses that drop
      *   clan points increment Bosses Killed (filtering out trash mini-bosses that don't go into stats!).
      */
     public static void inspectIncomingChat(String plain) {
-        if (plain == null || plain.length() < 3 || plain.length() > 280) return;
+        if (plain == null || plain.length() < 3 || plain.length() > 320) return;
         String low = plain.toLowerCase(Locale.ROOT);
-        if (PLAYER_CHAT_SENDER_PATTERN.matcher(plain).matches()
-                || low.contains("[лс]") || low.contains("шепчет")) {
+        if (low.contains("[лс]") || low.contains("шепчет") || low.contains(" -> ") || low.contains(" <- ")) {
+            return;
+        }
+        if (PLAYER_CHAT_SENDER_PATTERN.matcher(plain).matches()) {
             return;
         }
 
         AddonConfig cfg = AddonClient.CONFIG;
         if (cfg == null) return;
         long now = System.currentTimeMillis();
+
+        // 0. Check for Boss Clan Points Contribution ("<Nick> отдал <N> клановых очков в босса \"<Boss>\"")
+        if (tryParseBossContribution(plain, now)) {
+            return;
+        }
 
         // 1. Check for Boss Kill / Defeat line
         if (CHAT_BOSS_DEFEAT_PATTERN.matcher(plain).find()) {
@@ -715,6 +783,104 @@ public final class AddonRemoteSync {
                 }
             }
         }
+    }
+
+    private static boolean tryParseBossContribution(String plain, long now) {
+        Pattern[] patterns = {
+                BOSS_CONTRIB_PAT_A1,
+                BOSS_CONTRIB_PAT_A2,
+                BOSS_CONTRIB_PAT_B1,
+                BOSS_CONTRIB_PAT_B2
+        };
+        for (int idx = 0; idx < patterns.length; idx++) {
+            Matcher m = patterns[idx].matcher(plain);
+            if (m.find()) {
+                String rawActor = m.group(1) != null ? m.group(1).trim() : "";
+                String rawAmount;
+                String bossName = "";
+                if (idx == 0 || idx == 1) {
+                    rawAmount = m.group(2);
+                    for (int g = 3; g <= m.groupCount(); g++) {
+                        String cand = m.group(g);
+                        if (cand != null && !cand.isBlank()) {
+                            bossName = cand.trim();
+                            break;
+                        }
+                    }
+                } else {
+                    for (int g = 2; g <= 7 && g <= m.groupCount(); g++) {
+                        String cand = m.group(g);
+                        if (cand != null && !cand.isBlank()) {
+                            bossName = cand.trim();
+                            break;
+                        }
+                    }
+                    rawAmount = m.groupCount() >= 8 ? m.group(8) : "";
+                }
+
+                long pts = parseCompactNumber(rawAmount);
+                if (!rawActor.isEmpty() && !bossName.isEmpty() && pts > 0L) {
+                    recordBossContribution(rawActor, pts, bossName, now);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static synchronized void recordBossContribution(String rawActor, long points, String bossName, long now) {
+        boolean wasSelfWord = "вы".equalsIgnoreCase(rawActor);
+        String nick = wasSelfWord ? resolveLocalNickFallback() : rawActor;
+        if (nick == null || nick.isBlank()) return;
+        nick = nick.trim();
+
+        // Guard against single-click dual server echo ("Вы отдали..." + "[Клан] MyNick отдал..." within 450ms)
+        if (wasSelfWord != lastContribWasSelfWord
+                && nick.equalsIgnoreCase(lastContribNick)
+                && bossName.equalsIgnoreCase(lastContribBoss)
+                && points == lastContribPoints
+                && (now - lastContribMs) <= 450L) {
+            return;
+        }
+        lastContribNick = nick;
+        lastContribBoss = bossName;
+        lastContribPoints = points;
+        lastContribMs = now;
+        lastContribWasSelfWord = wasSelfWord;
+
+        Iterator<BossContributionEvent> it = RECENT_CONTRIB_BURSTS.iterator();
+        int sameInWindow = 0;
+        while (it.hasNext()) {
+            BossContributionEvent prev = it.next();
+            if (now - prev.capturedAtMs() > 7500L) {
+                it.remove();
+            } else if (prev.nick().equalsIgnoreCase(nick)
+                    && prev.boss().equalsIgnoreCase(bossName)
+                    && prev.points() == points) {
+                sameInWindow++;
+            }
+        }
+        int burstSeq = sameInWindow + 1;
+        BossContributionEvent ev = new BossContributionEvent(nick, bossName, points, now, burstSeq);
+        RECENT_CONTRIB_BURSTS.add(ev);
+
+        while (PENDING_CONTRIBUTIONS.size() >= 120) {
+            PENDING_CONTRIBUTIONS.pollFirst();
+        }
+        PENDING_CONTRIBUTIONS.addLast(ev);
+        pendingContribFlushAtMs = now + 2200L;
+    }
+
+    private static String resolveLocalNickFallback() {
+        if (cachedNick != null && !cachedNick.isBlank()) return cachedNick;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.player != null && mc.player.getGameProfile() != null && mc.player.getGameProfile().name() != null) {
+            return mc.player.getGameProfile().name();
+        }
+        if (mc != null && mc.getUser() != null && mc.getUser().getName() != null) {
+            return mc.getUser().getName();
+        }
+        return "";
     }
 
     private static void recordCorrelatedRealBossKill(AddonConfig cfg, long now) {
@@ -886,6 +1052,8 @@ public final class AddonRemoteSync {
 
         try {
             AddonConfig cfg = AddonClient.CONFIG;
+            long now = System.currentTimeMillis();
+
             JsonObject payload = new JsonObject();
             payload.addProperty("nick", nick);
             payload.addProperty("inWorld", inWorld);
@@ -894,6 +1062,7 @@ public final class AddonRemoteSync {
             payload.addProperty("level", level);
             payload.addProperty("sharePoints", sharePoints);
             payload.addProperty("clanPoints", sharePoints ? clanPoints : 0L);
+            payload.addProperty("ackPointsRev", cfg != null ? Math.max(0L, cfg.lastAppliedPointsRev) : 0L);
             payload.addProperty("shareGold", shareGold);
             payload.addProperty("clanGold", shareGold ? clanGold : 0L);
             payload.addProperty("bossesKilled", bossesKilled);
@@ -904,6 +1073,25 @@ public final class AddonRemoteSync {
                 payload.addProperty("hasContacts", true);
                 payload.addProperty("telegram", cfg.contactTelegram != null ? cfg.contactTelegram.trim() : "");
                 payload.addProperty("discord", cfg.contactDiscord != null ? cfg.contactDiscord.trim() : "");
+            }
+
+            List<BossContributionEvent> sentBatch = new ArrayList<>();
+            if (sharePoints && !PENDING_CONTRIBUTIONS.isEmpty()) {
+                JsonArray contribArr = new JsonArray();
+                for (BossContributionEvent ev : PENDING_CONTRIBUTIONS) {
+                    if (sentBatch.size() >= 35) break;
+                    sentBatch.add(ev);
+                    JsonObject item = new JsonObject();
+                    item.addProperty("nick", ev.nick());
+                    item.addProperty("boss", ev.boss());
+                    item.addProperty("points", ev.points());
+                    item.addProperty("ageMs", Math.max(0L, now - ev.capturedAtMs()));
+                    item.addProperty("burstSeq", ev.burstSeq());
+                    contribArr.add(item);
+                }
+                if (!sentBatch.isEmpty()) {
+                    payload.add("bossContributions", contribArr);
+                }
             }
 
             HttpRequest req = HttpRequest.newBuilder()
@@ -918,6 +1106,25 @@ public final class AddonRemoteSync {
             if (resp.statusCode() == 200 && resp.body() != null) {
                 JsonObject obj = JsonParser.parseString(resp.body()).getAsJsonObject();
                 if (obj.has("ok") && obj.get("ok").getAsBoolean()) {
+                    if (!sentBatch.isEmpty()) {
+                        PENDING_CONTRIBUTIONS.removeAll(sentBatch);
+                    }
+                    if (cfg != null) {
+                        long remoteRev = (obj.has("pointsRev") && !obj.get("pointsRev").isJsonNull())
+                                ? obj.get("pointsRev").getAsLong() : 0L;
+                        if (remoteRev > cfg.lastAppliedPointsRev) {
+                            if (obj.has("overrideClanPoints") && !obj.get("overrideClanPoints").isJsonNull()) {
+                                long overridePts = Math.max(0L, obj.get("overrideClanPoints").getAsLong());
+                                long gainedInFlight = Math.max(0L, cfg.cachedClanPoints - clanPoints);
+                                cfg.cachedClanPoints = overridePts + gainedInFlight;
+                                if (overridePts == 0L && gainedInFlight == 0L) {
+                                    sessionClanPoints.set(0L);
+                                }
+                            }
+                            cfg.lastAppliedPointsRev = remoteRev;
+                            cfg.save();
+                        }
+                    }
                     checkedOnce = true;
                     lastConnectionOk = true;
                     return;
