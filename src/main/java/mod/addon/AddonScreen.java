@@ -331,18 +331,19 @@ public class AddonScreen extends Screen {
         boolean ptsHov = isRowHovered(valX, ry, valW, 13, mx, my);
         AddonUiTheme.fillRounded(gfx, valX, ry, valW, 13, edPts ? 0xFF34101B : (ptsHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
         AddonUiTheme.drawRoundedOutline(gfx, valX, ry, valW, 13, edPts ? AddonUiTheme.WHITE_PURE : 0xFF4A1D2B);
-        long sessPts = AddonRemoteSync.getSessionClanPoints();
+        long dailyPts = AddonRemoteSync.getDailyClanPoints();
         String ptsShown = edPts
                 ? ("§f" + trimTextEnd(textEditBuf, valW - 12) + "§c_")
-                : ("§c" + formatNumberSpaces(AddonRemoteSync.getClanPoints()) + (sessPts > 0 ? (" §8(+" + sessPts + ")") : " §7КО"));
+                : ("§c" + formatNumberSpaces(AddonRemoteSync.getClanPoints())
+                        + (dailyPts > 0 ? (" §a(+" + dailyPts + ")") : " §7(0)"));
         gfx.text(this.font, trimTextStart(ptsShown, valW - 8), valX + 5, ry + 3, AddonUiTheme.WHITE_PURE);
         hits.add(new HitBox(151, valX, ry, valW, 13, 3, 0, 0));
         if (ptsHov) {
-            hoverTooltip = "Автоматически плюсует +КО с боссов в чате и из /stats (клик — ввод вручную)";
+            hoverTooltip = "Общие КО сейчас и КО за сутки с 03:00 МСК (считывает +очков клана в чате и список в /clan)";
         }
         drawMiniBtn(gfx, 152, boxX + boxW - 46, ry, 40, 13, "/clan", mx, my);
         if (isRowHovered(boxX + boxW - 46, ry, 40, 13, mx, my)) {
-            hoverTooltip = "Открыть /clan в игре";
+            hoverTooltip = "Открыть /clan в игре для сверки общих и суточных КО";
         }
         ry += 16;
 

@@ -218,6 +218,9 @@ public class AddonConfig {
     public boolean shareClanGold        = true;
     public long    totalBlocksMined     = 0L;
     public long    cachedClanPoints     = 0L;
+    public long    dailyClanPoints      = 0L;
+    public long    yesterdayClanPoints  = 0L;
+    public long    clanPointsDayKey     = 0L;
     public long    lastAppliedPointsRev = 0L;
     public long    cachedClanGold       = 0L;
     public long    totalBossesKilled    = 0L;
@@ -365,6 +368,9 @@ public class AddonConfig {
 
         totalBlocksMined     = Math.max(0L, totalBlocksMined);
         cachedClanPoints     = Math.max(0L, cachedClanPoints);
+        dailyClanPoints      = Math.max(0L, dailyClanPoints);
+        yesterdayClanPoints  = Math.max(0L, yesterdayClanPoints);
+        clanPointsDayKey     = Math.max(0L, clanPointsDayKey);
         lastAppliedPointsRev = Math.max(0L, lastAppliedPointsRev);
         cachedClanGold       = Math.max(0L, cachedClanGold);
         totalBossesKilled    = Math.max(0L, totalBossesKilled);

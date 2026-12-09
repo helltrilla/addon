@@ -50,13 +50,16 @@ public final class AddonRemoteSync {
     private record BossContributionEvent(String nick, String boss, long points, long capturedAtMs, int burstSeq) {
     }
 
+    private record BossDefenseEvent(String defenderClan, String boss, String attackerClan, long capturedAtMs) {
+    }
+
     private static final Pattern BRACKET_LVL_PATTERN = Pattern.compile("\\[(\\d{1,5})]");
     private static final Pattern TEXT_LVL_PATTERN    = Pattern.compile(
             "(?:уровень|ур\\.?|level|lvl)\\s*[:\\-—»]?\\s*(\\d{1,5})",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
-    // 1. Incremental Boss Drop Chat Patterns (e.g. "+76 клановых очков", "+120 кланового золота", "+120 золота", including custom server glyph icons)
+    // 1. Incremental Boss Drop Chat Patterns (e.g. "+ 78 очков клана", "+76 клановых очков", "+120 кланового золота")
     private static final String DROP_NUM_AND_ICON =
             "([0-9][0-9.,]*(?:\\s[0-9]{3})*)\\s*(?:[^0-9A-Za-zА-Яа-яЁё+\\-\\n]{0,4}\\s*)?";
 
@@ -78,8 +81,9 @@ public final class AddonRemoteSync {
                     + "золот(?:а|о)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
+    // Matches "Ваша награда за убийство босса \"Адский слизень\" (1917 🗡):" as well as other boss defeat lines
     private static final Pattern CHAT_BOSS_DEFEAT_PATTERN = Pattern.compile(
-            "(?:вы\\s+(?:убили|одолели)\\s+босса|босс\\s+(?:.+\\s+)?(?:был\\s+)?(?:повержен|убит)|убит\\s+босс|участие\\s+в\\s+убийстве\\s+босса)",
+            "(?:награда\\s+за\\s+убийство\\s+босса|за\\s+убийство\\s+босса|вы\\s+(?:убили|одолели)\\s+босса|босс\\s+(?:.+\\s+)?(?:был\\s+)?(?:повержен|убит)|убит\\s+босс|участие\\s+в\\s+убийстве\\s+босса)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
@@ -119,7 +123,18 @@ public final class AddonRemoteSync {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
-    // 2. Total / In-Game Statistics GUI & Scoreboard Patterns
+    // 1c. Boss Defense Broadcast Pattern (e.g. "Клан vVeny защитил босса Кобольд от клана Fleas!")
+    private static final Pattern BOSS_DEFENSE_PATTERN = Pattern.compile(
+            "^(?:(?:\\[[^\\]]{1,24}]|[!•▪▸»>|])\\s*)*клан\\s+[\"«\\[]?([A-Za-zА-Яа-яЁё0-9_\\-]{2,24})[\"»\\]]?\\s+защитил\\s+(?:(?:кланов\\S*|рейдов\\S*)\\s+)?босса\\s+(.+?)\\s+от\\s+клана\\s+[\"«\\[]?([A-Za-zА-Яа-яЁё0-9_\\-]{2,24})[\"»\\]]?\\s*[!.]?\\s*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
+    // 2. Total / In-Game Statistics GUI & /clan Member List Patterns
+    // Exact /clan "Список участников клана" row: "[Сов.] <icon> Terpila [Ур. 600] (+) 141401 (3366)"
+    private static final Pattern CLAN_MEMBER_ROSTER_LINE_PATTERN = Pattern.compile(
+            "([A-Za-z0-9_]{3,16})\\s*\\[Ур\\.\\s*(\\d{1,5})]\\s*\\(([^)]+)\\)\\s*(\\d[\\d\\s.,]*)\\s*\\((\\d[\\d\\s.,]*)\\)\\s*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
     private static final Pattern TOTAL_POINTS_LINE_PATTERN = Pattern.compile(
             "(?:кланов\\S*\\s+очк\\S*|очк\\S*\\s+клана|ваш\\s+вклад|личный\\s+вклад|вклад\\s+в\\s+клан|заработан\\S*\\s+(?:кланов\\S*\\s+)?очк\\S*|\\bк\\.?\\s*о\\.?)\\s*[:\\-—»]\\s*([0-9][0-9\\s.,]*\\s*(?:[kкmмbб]|тыс\\.?|млн\\.?|млрд\\.?)?)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
@@ -178,6 +193,7 @@ public final class AddonRemoteSync {
     private static final AtomicLong    sessionBosses     = new AtomicLong(0L);
 
     private static final ConcurrentLinkedDeque<BossContributionEvent> PENDING_CONTRIBUTIONS = new ConcurrentLinkedDeque<>();
+    private static final ConcurrentLinkedDeque<BossDefenseEvent>      PENDING_DEFENSES      = new ConcurrentLinkedDeque<>();
     private static final List<BossContributionEvent> RECENT_CONTRIB_BURSTS = new ArrayList<>();
     private static volatile long    pendingContribFlushAtMs = 0L;
     private static volatile String  lastContribNick         = "";
@@ -185,6 +201,9 @@ public final class AddonRemoteSync {
     private static volatile long    lastContribPoints       = 0L;
     private static volatile long    lastContribMs           = 0L;
     private static volatile boolean lastContribWasSelfWord  = false;
+    private static volatile String  lastDefenseSig          = "";
+    private static volatile long    lastDefenseMs           = 0L;
+    private static volatile boolean explicitClanScanPending = false;
 
     private static volatile boolean configDirty      = false;
     private static long             lastConfigSaveMs = 0L;
@@ -253,9 +272,43 @@ public final class AddonRemoteSync {
         return cachedPlayerLevel;
     }
 
+    // Moscow is permanently UTC+3, so 03:00:00 MSK === 00:00:00 UTC!
+    public static long getCurrentMsk3amDayKey(long utcMs) {
+        return utcMs / 86_400_000L;
+    }
+
+    private static void ensureMsk3amDailyRollover(AddonConfig cfg, long nowMs) {
+        if (cfg == null) return;
+        long todayKey = getCurrentMsk3amDayKey(nowMs);
+        if (cfg.clanPointsDayKey != todayKey) {
+            if (cfg.clanPointsDayKey == todayKey - 1L) {
+                cfg.yesterdayClanPoints = Math.max(0L, cfg.dailyClanPoints);
+            } else if (cfg.clanPointsDayKey > 0L) {
+                cfg.yesterdayClanPoints = 0L;
+            }
+            cfg.dailyClanPoints = 0L;
+            cfg.clanPointsDayKey = todayKey;
+            configDirty = true;
+        }
+    }
+
     public static long getClanPoints() {
         AddonConfig cfg = AddonClient.CONFIG;
         return cfg != null ? Math.max(0L, cfg.cachedClanPoints) : 0L;
+    }
+
+    public static long getDailyClanPoints() {
+        AddonConfig cfg = AddonClient.CONFIG;
+        if (cfg == null) return 0L;
+        ensureMsk3amDailyRollover(cfg, System.currentTimeMillis());
+        return Math.max(0L, cfg.dailyClanPoints);
+    }
+
+    public static long getYesterdayClanPoints() {
+        AddonConfig cfg = AddonClient.CONFIG;
+        if (cfg == null) return 0L;
+        ensureMsk3amDailyRollover(cfg, System.currentTimeMillis());
+        return Math.max(0L, cfg.yesterdayClanPoints);
     }
 
     public static long getSessionClanPoints() {
@@ -347,6 +400,7 @@ public final class AddonRemoteSync {
     public static boolean requestClanScanInGame() {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.player != null && mc.player.connection != null) {
+            explicitClanScanPending = true;
             mc.player.connection.sendCommand("clan");
             return true;
         }
@@ -400,11 +454,16 @@ public final class AddonRemoteSync {
 
         pollHardwareHumanActivity(mc, now);
 
+        AddonConfig cfg = AddonClient.CONFIG;
+        if (cfg != null) {
+            ensureMsk3amDailyRollover(cfg, now);
+        }
+
         if (configDirty && now - lastConfigSaveMs >= SAVE_FLUSH_MS) {
             lastConfigSaveMs = now;
             configDirty = false;
-            if (AddonClient.CONFIG != null) {
-                AddonClient.CONFIG.save();
+            if (cfg != null) {
+                cfg.save();
             }
         }
 
@@ -413,10 +472,9 @@ public final class AddonRemoteSync {
             sampleGameContext(mc);
         }
 
-        AddonConfig cfg = AddonClient.CONFIG;
         if (cfg != null && cfg.clanShareConfirmed && !cachedNick.isEmpty()) {
             long flushAt = pendingContribFlushAtMs;
-            if (flushAt > 0L && now >= flushAt && !PENDING_CONTRIBUTIONS.isEmpty()) {
+            if (flushAt > 0L && now >= flushAt && (!PENDING_CONTRIBUTIONS.isEmpty() || !PENDING_DEFENSES.isEmpty())) {
                 pendingContribFlushAtMs = 0L;
                 lastHeartbeatMs = now;
                 dispatchHeartbeatAsync(false);
@@ -586,8 +644,8 @@ public final class AddonRemoteSync {
     }
 
     /**
-     * Automatically calibrates official Bosses Killed, Blocks Mined, Clan Points, and Clan Gold
-     * whenever the player opens their in-game statistics menu (/stats, /profile) or /clan member list.
+     * Automatically calibrates official Bosses Killed, Blocks Mined, Clan Points (Current & Daily/Yesterday),
+     * Level, and Clan Gold whenever the player opens /stats, /profile, or /clan ("Список участников клана").
      */
     private static void scanOpenContainerStats(Minecraft mc, String playerNick) {
         if (mc.player == null) return;
@@ -596,6 +654,9 @@ public final class AddonRemoteSync {
 
         AddonConfig cfg = AddonClient.CONFIG;
         if (cfg == null) return;
+
+        long now = System.currentTimeMillis();
+        ensureMsk3amDailyRollover(cfg, now);
 
         String nickLow = playerNick != null ? playerNick.toLowerCase(Locale.ROOT) : "";
         Screen curScreen = mc.gui != null ? mc.gui.screen() : null;
@@ -623,7 +684,7 @@ public final class AddonRemoteSync {
                     || itemTitleLow.contains("ваша статистик")
                     || itemTitleLow.contains("личная статистик");
 
-            List<String> linesToCheck = new ArrayList<>(12);
+            List<String> linesToCheck = new ArrayList<>(24);
             if (!itemTitle.isEmpty()) linesToCheck.add(itemTitle);
             ItemLore lore = stack.get(DataComponents.LORE);
             if (lore != null && lore.lines() != null) {
@@ -635,7 +696,59 @@ public final class AddonRemoteSync {
                 }
             }
 
+            // Detect "Статистика: за сегодня / за сутки / за вчера" header inside /clan "Список участников клана"
+            // 0 = unknown, 1 = today (since 03:00 MSK), 2 = yesterday, 3 = other (week/month)
+            int clanRosterStatMode = 0;
             for (String line : linesToCheck) {
+                String lLow = line.toLowerCase(Locale.ROOT);
+                if (lLow.startsWith("статистика:")) {
+                    if (lLow.contains("сегодня") || lLow.contains("сутки") || lLow.contains("за день")) {
+                        clanRosterStatMode = 1;
+                    } else if (lLow.contains("вчера")) {
+                        clanRosterStatMode = 2;
+                    } else {
+                        clanRosterStatMode = 3;
+                    }
+                    break;
+                }
+            }
+
+            for (String line : linesToCheck) {
+                // 0. Exact DiamondWorld /clan "Список участников клана" row:
+                // "[Сов.] <icon> Terpila [Ур. 600] (+) 141401 (3366)"
+                if (!nickLow.isEmpty()) {
+                    Matcher rosterM = CLAN_MEMBER_ROSTER_LINE_PATTERN.matcher(line);
+                    if (rosterM.find()) {
+                        String rowNick = rosterM.group(1);
+                        if (rowNick != null && rowNick.equalsIgnoreCase(playerNick)) {
+                            int lvl = safeParsePositiveInt(rosterM.group(2));
+                            if (lvl > 0) {
+                                cachedPlayerLevel = lvl;
+                            }
+                            long currentKo = parseCompactNumber(rosterM.group(4));
+                            if (currentKo >= 0L && (cfg.lastAppliedPointsRev == 0L || explicitClanScanPending)) {
+                                explicitClanScanPending = false;
+                                if (currentKo != cfg.cachedClanPoints) {
+                                    cfg.cachedClanPoints = currentKo;
+                                    forceOverwriteFlg.set(true);
+                                    configDirty = true;
+                                }
+                            }
+                            long periodKo = parseCompactNumber(rosterM.group(5));
+                            if (periodKo >= 0L) {
+                                if (clanRosterStatMode == 1 && periodKo > cfg.dailyClanPoints) {
+                                    cfg.dailyClanPoints = periodKo;
+                                    configDirty = true;
+                                } else if (clanRosterStatMode == 2 && periodKo != cfg.yesterdayClanPoints) {
+                                    cfg.yesterdayClanPoints = periodKo;
+                                    configDirty = true;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+
                 // 1. Official Bosses Killed from in-game statistics (ignores trash bosses that server doesn't count!)
                 Matcher bStrict = BOSSES_KILLED_STRICT_PATTERN.matcher(line);
                 if (bStrict.find() && (isSelfSlot || !screenTitleLow.contains("клан"))) {
@@ -695,15 +808,14 @@ public final class AddonRemoteSync {
     }
 
     /**
-     * Parses real-time boss reward drops & clan boss КО contributions in chat:
+     * Parses real-time boss reward drops, clan boss КО contributions, and clan boss defenses in chat:
+     * - "Клан vVeny защитил босса Кобольд от клана Fleas!" -> queues BossDefenseEvent for website Boss Defenses tab
      * - "<Nick> отдал <N> клановых очков в босса \"<Boss>\"" -> queues BossContributionEvent for website Excel table
-     * - "+76 клановых очков" -> adds +76 to Clan Points
-     * - "+120 кланового золота" (or "+120 золота" during boss kill burst) -> adds +120 to Clan Gold
-     * - Correlates "Вы убили босса ..." + "+X клановых очков" within ±4s so ONLY real bosses that drop
-     *   clan points increment Bosses Killed (filtering out trash mini-bosses that don't go into stats!).
+     * - "+ 78 очков клана" / "+76 клановых очков" -> adds +78 to both Current КО and Daily КО (03:00 MSK cycle)
+     * - "Ваша награда за убийство босса \"...\"" + "+ X очков клана" -> increments Bosses Killed
      */
     public static void inspectIncomingChat(String plain) {
-        if (plain == null || plain.length() < 3 || plain.length() > 320) return;
+        if (plain == null || plain.length() < 3 || plain.length() > 340) return;
         String low = plain.toLowerCase(Locale.ROOT);
         if (low.contains("[лс]") || low.contains("шепчет") || low.contains(" -> ") || low.contains(" <- ")) {
             return;
@@ -716,12 +828,17 @@ public final class AddonRemoteSync {
         if (cfg == null) return;
         long now = System.currentTimeMillis();
 
-        // 0. Check for Boss Clan Points Contribution ("<Nick> отдал <N> клановых очков в босса \"<Boss>\"")
+        // 0a. Check for Boss Defense Broadcast ("Клан vVeny защитил босса Кобольд от клана Fleas!")
+        if (tryParseBossDefense(plain, now)) {
+            return;
+        }
+
+        // 0b. Check for Boss Clan Points Contribution ("<Nick> отдал <N> клановых очков в босса \"<Boss>\"")
         if (tryParseBossContribution(plain, now)) {
             return;
         }
 
-        // 1. Check for Boss Kill / Defeat line
+        // 1. Check for Boss Kill / Reward header ("Ваша награда за убийство босса \"Адский слизень\" (1917 🗡):")
         if (CHAT_BOSS_DEFEAT_PATTERN.matcher(plain).find()) {
             lastBossKillMsgMs = now;
             if (now - lastClanPointsDropMs <= 2500L) {
@@ -732,7 +849,7 @@ public final class AddonRemoteSync {
             }
         }
 
-        // 2. Check for "+76 клановых очков" incremental drop
+        // 2. Check for "+ 78 очков клана" / "+76 клановых очков" incremental drop
         boolean matchedPointsDrop = false;
         Matcher dropPts = CHAT_POINTS_DROP_PATTERN.matcher(plain);
         if (dropPts.find()) {
@@ -740,7 +857,9 @@ public final class AddonRemoteSync {
             if (gain > 0) {
                 matchedPointsDrop = true;
                 lastClanPointsDropMs = now;
+                ensureMsk3amDailyRollover(cfg, now);
                 cfg.cachedClanPoints = Math.max(0L, cfg.cachedClanPoints) + gain;
+                cfg.dailyClanPoints = Math.max(0L, cfg.dailyClanPoints) + gain;
                 sessionClanPoints.addAndGet(gain);
                 configDirty = true;
 
@@ -751,7 +870,7 @@ public final class AddonRemoteSync {
             }
         }
 
-        // 3. Check for "+X кланового золота" (or "+X золота" inside a boss kill reward burst)
+        // 3. Check for "+X кланового золота" / "+X золота клана" (or "+X золота" inside a boss kill reward burst)
         Matcher dropClanGold = CHAT_CLAN_GOLD_DROP_PATTERN.matcher(plain);
         if (dropClanGold.find()) {
             long goldGain = parseCompactNumber(dropClanGold.group(1));
@@ -783,6 +902,51 @@ public final class AddonRemoteSync {
                 }
             }
         }
+    }
+
+    private static boolean tryParseBossDefense(String plain, long now) {
+        Matcher m = BOSS_DEFENSE_PATTERN.matcher(plain);
+        if (!m.matches()) return false;
+
+        String defClan = m.group(1) != null ? m.group(1).trim() : "";
+        String rawBoss = m.group(2) != null ? m.group(2).trim() : "";
+        String atkClan = m.group(3) != null ? m.group(3).trim() : "";
+
+        // Strip optional surrounding quotes/brackets from boss name
+        while (!rawBoss.isEmpty()) {
+            char f = rawBoss.charAt(0);
+            if (f == '"' || f == '«' || f == '“' || f == '\'' || f == '[') {
+                rawBoss = rawBoss.substring(1).trim();
+            } else {
+                break;
+            }
+        }
+        while (!rawBoss.isEmpty()) {
+            char l = rawBoss.charAt(rawBoss.length() - 1);
+            if (l == '"' || l == '»' || l == '”' || l == '\'' || l == ']') {
+                rawBoss = rawBoss.substring(0, rawBoss.length() - 1).trim();
+            } else {
+                break;
+            }
+        }
+
+        if (defClan.isEmpty() || rawBoss.isEmpty() || atkClan.isEmpty()) {
+            return false;
+        }
+
+        String sig = (defClan + "|" + rawBoss + "|" + atkClan).toLowerCase(Locale.ROOT);
+        if (sig.equals(lastDefenseSig) && (now - lastDefenseMs) <= 2500L) {
+            return true;
+        }
+        lastDefenseSig = sig;
+        lastDefenseMs = now;
+
+        while (PENDING_DEFENSES.size() >= 100) {
+            PENDING_DEFENSES.pollFirst();
+        }
+        PENDING_DEFENSES.addLast(new BossDefenseEvent(defClan, rawBoss, atkClan, now));
+        pendingContribFlushAtMs = now + 2200L;
+        return true;
     }
 
     private static boolean tryParseBossContribution(String plain, long now) {
@@ -830,7 +994,8 @@ public final class AddonRemoteSync {
 
     private static synchronized void recordBossContribution(String rawActor, long points, String bossName, long now) {
         boolean wasSelfWord = "вы".equalsIgnoreCase(rawActor);
-        String nick = wasSelfWord ? resolveLocalNickFallback() : rawActor;
+        String localNick = resolveLocalNickFallback();
+        String nick = wasSelfWord ? localNick : rawActor;
         if (nick == null || nick.isBlank()) return;
         nick = nick.trim();
 
@@ -847,6 +1012,14 @@ public final class AddonRemoteSync {
         lastContribPoints = points;
         lastContribMs = now;
         lastContribWasSelfWord = wasSelfWord;
+
+        // Deduct spent КО from local player's current balance when they pour points into a boss
+        AddonConfig cfg = AddonClient.CONFIG;
+        if (cfg != null && !localNick.isEmpty() && nick.equalsIgnoreCase(localNick)) {
+            cfg.cachedClanPoints = Math.max(0L, cfg.cachedClanPoints - points);
+            forceOverwriteFlg.set(true);
+            configDirty = true;
+        }
 
         Iterator<BossContributionEvent> it = RECENT_CONTRIB_BURSTS.iterator();
         int sameInWindow = 0;
@@ -1053,6 +1226,9 @@ public final class AddonRemoteSync {
         try {
             AddonConfig cfg = AddonClient.CONFIG;
             long now = System.currentTimeMillis();
+            if (cfg != null) {
+                ensureMsk3amDailyRollover(cfg, now);
+            }
 
             JsonObject payload = new JsonObject();
             payload.addProperty("nick", nick);
@@ -1062,6 +1238,9 @@ public final class AddonRemoteSync {
             payload.addProperty("level", level);
             payload.addProperty("sharePoints", sharePoints);
             payload.addProperty("clanPoints", sharePoints ? clanPoints : 0L);
+            payload.addProperty("dailyPoints", (sharePoints && cfg != null) ? Math.max(0L, cfg.dailyClanPoints) : 0L);
+            payload.addProperty("yesterdayPoints", (sharePoints && cfg != null) ? Math.max(0L, cfg.yesterdayClanPoints) : 0L);
+            payload.addProperty("pointsDayKey", cfg != null ? Math.max(0L, cfg.clanPointsDayKey) : getCurrentMsk3amDayKey(now));
             payload.addProperty("ackPointsRev", cfg != null ? Math.max(0L, cfg.lastAppliedPointsRev) : 0L);
             payload.addProperty("shareGold", shareGold);
             payload.addProperty("clanGold", shareGold ? clanGold : 0L);
@@ -1094,6 +1273,24 @@ public final class AddonRemoteSync {
                 }
             }
 
+            List<BossDefenseEvent> sentDefBatch = new ArrayList<>();
+            if (!PENDING_DEFENSES.isEmpty()) {
+                JsonArray defArr = new JsonArray();
+                for (BossDefenseEvent ev : PENDING_DEFENSES) {
+                    if (sentDefBatch.size() >= 25) break;
+                    sentDefBatch.add(ev);
+                    JsonObject item = new JsonObject();
+                    item.addProperty("defender", ev.defenderClan());
+                    item.addProperty("boss", ev.boss());
+                    item.addProperty("attacker", ev.attackerClan());
+                    item.addProperty("ageMs", Math.max(0L, now - ev.capturedAtMs()));
+                    defArr.add(item);
+                }
+                if (!sentDefBatch.isEmpty()) {
+                    payload.add("bossDefenses", defArr);
+                }
+            }
+
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
                     .timeout(Duration.ofSeconds(6))
@@ -1108,6 +1305,9 @@ public final class AddonRemoteSync {
                 if (obj.has("ok") && obj.get("ok").getAsBoolean()) {
                     if (!sentBatch.isEmpty()) {
                         PENDING_CONTRIBUTIONS.removeAll(sentBatch);
+                    }
+                    if (!sentDefBatch.isEmpty()) {
+                        PENDING_DEFENSES.removeAll(sentDefBatch);
                     }
                     if (cfg != null) {
                         long remoteRev = (obj.has("pointsRev") && !obj.get("pointsRev").isJsonNull())
