@@ -7,7 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -219,7 +218,6 @@ public final class AddonRemoteSync {
 
     private static volatile String  cachedNick        = "";
     private static volatile boolean cachedInWorld     = false;
-    private static volatile String  cachedServerIp    = "";
     private static volatile int     cachedPlayerLevel = 0;
 
     // Real physical human input tracking for accurate AFK minutes
@@ -245,7 +243,7 @@ public final class AddonRemoteSync {
             AddonConfig cfg = AddonClient.CONFIG;
             String nick = cachedNick;
             if (cfg != null && cfg.clanShareConfirmed && nick != null && !nick.isBlank()) {
-                sendSyncBlocking(nick, false, cachedServerIp, cachedPlayerLevel,
+                sendSyncBlocking(nick, false, cachedPlayerLevel,
                         getClanPoints(), cfg.shareClanPoints,
                         getClanGold(), cfg.shareClanGold,
                         getBossesKilled(), false, getTotalBlocksMined(), 0, true);
@@ -441,7 +439,7 @@ public final class AddonRemoteSync {
         checkedOnce = false;
         lastConnectionOk = false;
         EXECUTOR.execute(() -> sendSyncBlocking(
-                nick, false, cachedServerIp, cachedPlayerLevel,
+                nick, false, cachedPlayerLevel,
                 getClanPoints(), cfg.shareClanPoints,
                 getClanGold(), cfg.shareClanGold,
                 getBossesKilled(), false, getTotalBlocksMined(), 0, true
@@ -549,13 +547,6 @@ public final class AddonRemoteSync {
         }
 
         if (inWorld) {
-            ServerData sd = mc.getCurrentServer();
-            if (sd != null && sd.ip != null && !sd.ip.isBlank()) {
-                cachedServerIp = sd.ip.trim();
-            } else if (mc.isLocalServer()) {
-                cachedServerIp = "Singleplayer";
-            }
-
             List<String> sbLines = collectScoreboardLines(mc);
 
             int lvl = detectPlayerLevel(mc, cachedNick, sbLines);
@@ -1193,7 +1184,6 @@ public final class AddonRemoteSync {
         if (!requestInFlight.compareAndSet(false, true)) return;
 
         final boolean inWorld       = cachedInWorld;
-        final String  serverIp      = cachedServerIp;
         final int     level         = cachedPlayerLevel;
         final long    clanPoints    = getClanPoints();
         final boolean sharePoints   = cfg.shareClanPoints;
@@ -1206,7 +1196,7 @@ public final class AddonRemoteSync {
 
         EXECUTOR.execute(() -> {
             try {
-                sendSyncBlocking(nick, inWorld, serverIp, level,
+                sendSyncBlocking(nick, inWorld, level,
                         clanPoints, sharePoints, clanGold, shareGold,
                         bossesKilled, forceOvr, blocksMined, afkMinutes, closing);
             } finally {
@@ -1215,7 +1205,7 @@ public final class AddonRemoteSync {
         });
     }
 
-    private static void sendSyncBlocking(String nick, boolean inWorld, String serverIp, int level,
+    private static void sendSyncBlocking(String nick, boolean inWorld, int level,
                                          long clanPoints, boolean sharePoints,
                                          long clanGold, boolean shareGold,
                                          long bossesKilled, boolean forceOverwrite,
@@ -1234,7 +1224,6 @@ public final class AddonRemoteSync {
             payload.addProperty("nick", nick);
             payload.addProperty("inWorld", inWorld);
             payload.addProperty("closing", closing);
-            payload.addProperty("server", serverIp != null ? serverIp : "");
             payload.addProperty("level", level);
             payload.addProperty("sharePoints", sharePoints);
             payload.addProperty("clanPoints", sharePoints ? clanPoints : 0L);
