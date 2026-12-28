@@ -24,7 +24,6 @@ public class AddonClient implements ClientModInitializer {
 
     public static AddonConfig CONFIG;
     public static final AddonClickerEngine   ENGINE  = new AddonClickerEngine();
-    public static final AddonXrayRenderer    XRAY    = new AddonXrayRenderer();
     public static final AddonMacroManager    MACROS  = new AddonMacroManager();
     public static final AddonChatManager     CHAT    = new AddonChatManager();
     public static final AddonMinimapRenderer MINIMAP = new AddonMinimapRenderer();
@@ -34,8 +33,6 @@ public class AddonClient implements ClientModInitializer {
 
     private static boolean prevGuiKey       = false;
     private static boolean prevClickKey     = false;
-    private static boolean prevXrayKey      = false;
-    private static boolean prevXrayPickKey  = false;
     private static boolean prevZoomInKey    = false;
     private static boolean prevZoomOutKey   = false;
     private static boolean wasForcingSprint = false;
@@ -111,8 +108,6 @@ public class AddonClient implements ClientModInitializer {
 
         boolean guiDown      = isBindDown(win, CONFIG.openGuiBind);
         boolean clickDown    = isBindDown(win, CONFIG.toggleClickerBind);
-        boolean xrayDown     = isBindDown(win, CONFIG.xrayToggleBind);
-        boolean xrayPickDown = isBindDown(win, CONFIG.xrayPickBind);
         boolean zoomInDown   = isBindDown(win, CONFIG.minimapZoomInBind);
         boolean zoomOutDown  = isBindDown(win, CONFIG.minimapZoomOutBind);
 
@@ -131,15 +126,6 @@ public class AddonClient implements ClientModInitializer {
                 CONFIG.clickerEnabled = !CONFIG.clickerEnabled;
                 CONFIG.save();
             }
-            if (xrayDown && !prevXrayKey) {
-                CONFIG.xrayEnabled = !CONFIG.xrayEnabled;
-                XRAY.markDirty();
-                CONFIG.save();
-                notifyChat(CONFIG.xrayEnabled ? "§aX-Ray блоки: ВКЛ" : "§7X-Ray блоки: ВЫКЛ");
-            }
-            if (xrayPickDown && !prevXrayPickKey) {
-                XRAY.toggleLookAtBlock(client, CONFIG);
-            }
             if (CONFIG.minimapEnabled) {
                 if (zoomInDown && !prevZoomInKey) {
                     MINIMAP.adjustZoom(CONFIG, -1);
@@ -152,8 +138,6 @@ public class AddonClient implements ClientModInitializer {
 
         prevGuiKey      = guiDown;
         prevClickKey    = clickDown;
-        prevXrayKey     = xrayDown;
-        prevXrayPickKey = xrayPickDown;
         prevZoomInKey   = zoomInDown;
         prevZoomOutKey  = zoomOutDown;
 
@@ -195,12 +179,6 @@ public class AddonClient implements ClientModInitializer {
         if (CONFIG.clickerEnabled) {
             addHudLine(font, String.format(Locale.US, "§fАвтокликер §c%.2f", CONFIG.targetCps));
         }
-        if (CONFIG.xrayEnabled) {
-            addHudLine(font, String.format(Locale.US, "§fX-Ray блоки §c%d §7(%dm)", XRAY.getFoundCount(), CONFIG.xrayRadius));
-        }
-        if (CONFIG.playerTagsEnabled && CONFIG.playerTags != null && !CONFIG.playerTags.isEmpty()) {
-            addHudLine(font, "§fМетки §c" + CONFIG.playerTags.size());
-        }
         if (CONFIG.autoSprint)       addHudLine(font, "§fAutoSprint");
         if (CONFIG.fullBright)       addHudLine(font, "§fFullBright");
         if (CONFIG.antiBlind)        addHudLine(font, "§fAntiBlind");
@@ -224,9 +202,6 @@ public class AddonClient implements ClientModInitializer {
         if (CONFIG == null) return;
         Minecraft mc = Minecraft.getInstance();
 
-        if (CONFIG.xrayEnabled) {
-            XRAY.renderEsp(gfx, CONFIG);
-        }
         if (CONFIG.splitChatEnabled) {
             CHAT.renderMiniWindows(gfx, CONFIG);
         }

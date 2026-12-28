@@ -15,7 +15,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.level.block.Block;
@@ -135,7 +134,7 @@ public class AddonMinimapRenderer {
     private int startMx = 0;
     private int startMy = 0;
 
-    private record Plip(AbstractClientPlayer player, String name, AddonConfig.PlayerTagEntry tag,
+    private record Plip(AbstractClientPlayer player, String name,
                         float sx, float sy, double dist, int dy, boolean clamped) {
     }
 
@@ -866,7 +865,7 @@ public class AddonMinimapRenderer {
         gfx.horizontalLine(innerX + 8, innerX + innerSize - 9, Math.round(centerY), 0x16FFFFFF);
         gfx.verticalLine(Math.round(centerX), innerY + 8, innerY + innerSize - 9, 0x16FFFFFF);
 
-        // 2. Render Nearby Players (2D Skin Heads + Clanmate / Enemy Tags + Nicknames)
+        // 2. Render Nearby Players (2D Skin Heads + Nicknames)
         Font font = mc.font;
         reusablePlips.clear();
 
@@ -879,10 +878,6 @@ public class AddonMinimapRenderer {
             // Built-in Fair-Play: never reveal invisible players or sneaking players hidden behind blocks
             if (p.isInvisibleTo(mc.player)) continue;
             if (p.isDiscrete() && !mc.player.hasLineOfSight(p)) continue;
-
-            AddonConfig.PlayerTagEntry pTag = (cfg.playerTagsEnabled && cfg.playerTagsMinimap)
-                    ? cfg.findPlayerTag(pName)
-                    : null;
 
             double dx = p.getX() - camPos.x;
             double dz = p.getZ() - camPos.z;
@@ -902,47 +897,41 @@ public class AddonMinimapRenderer {
             }
 
             int dy = (int) Math.round(p.getY() - mc.player.getY());
-            reusablePlips.add(new Plip(p, pName, pTag, centerX + ox, centerY + oy, dist, dy, clamped));
+            reusablePlips.add(new Plip(p, pName, centerX + ox, centerY + oy, dist, dy, clamped));
         }
 
         if (reusablePlips.size() > 1) {
-            reusablePlips.sort(Comparator.comparing((Plip pl) -> pl.tag == null).thenComparingDouble(Plip::dist));
+            reusablePlips.sort(Comparator.comparingDouble(Plip::dist));
         }
         int maxRenderHeads = Math.min(44, reusablePlips.size());
         int maxRenderNames = 12;
 
         for (int i = maxRenderHeads - 1; i >= 0; i--) {
             Plip pl = reusablePlips.get(i);
-            boolean tagged = (pl.tag != null);
-            int hs = pl.clamped ? (tagged ? 7 : 6) : (tagged ? 9 : 8);
+            int hs = pl.clamped ? 6 : 8;
             int hx = Math.round(pl.sx) - hs / 2;
             int hy = Math.round(pl.sy) - hs / 2;
 
             gfx.fill(hx - 2, hy - 2, hx + hs + 2, hy + hs + 2, 0x80000000);
-            int borderCol = tagged
-                    ? AddonPlayerTags.getArgbColor(pl.tag.colorIndex)
-                    : (pl.clamped ? AddonUiTheme.RED_BRIGHT : AddonUiTheme.WHITE_PURE);
-            int bw = tagged ? 2 : 1;
-            gfx.fill(hx - bw, hy - bw, hx + hs + bw, hy + hs + bw, borderCol);
+            int borderCol = pl.clamped ? AddonUiTheme.RED_BRIGHT : AddonUiTheme.WHITE_PURE;
+            gfx.fill(hx - 1, hy - 1, hx + hs + 1, hy + hs + 1, borderCol);
 
             if (cfg.minimapShowHeads) {
                 PlayerFaceExtractor.extractRenderState(gfx, pl.player.getSkin(), hx, hy, hs);
             } else {
-                gfx.fill(hx, hy, hx + hs, hy + hs, tagged ? borderCol : AddonUiTheme.RED_CORE);
+                gfx.fill(hx, hy, hx + hs, hy + hs, AddonUiTheme.RED_CORE);
             }
 
-            if ((cfg.minimapShowNames || tagged) && (i < maxRenderNames || tagged) && (!pl.clamped || tagged)) {
+            if (cfg.minimapShowNames && i < maxRenderNames && !pl.clamped) {
                 String heightInd = pl.dy >= 5 ? " §c▲" : (pl.dy <= -5 ? " §7▼" : "");
-                Component labelComp = tagged
-                        ? AddonPlayerTags.decorateInternal(pl.tag, pl.name, Component.literal(pl.name + heightInd))
-                        : Component.literal("§f" + pl.name + heightInd);
+                String labelStr = "§f" + pl.name + heightInd;
 
                 pose.pushMatrix();
                 pose.translate(pl.sx, hy + hs + 2.5f);
                 pose.scale(0.60f, 0.60f);
-                int lw = font.width(labelComp);
+                int lw = font.width(labelStr);
                 gfx.fill(-lw / 2 - 2, -1, lw / 2 + 2, 9, 0xC809080C);
-                gfx.text(font, labelComp, -lw / 2, 0, AddonUiTheme.WHITE_PURE);
+                gfx.text(font, labelStr, -lw / 2, 0, AddonUiTheme.WHITE_PURE);
                 pose.popMatrix();
             }
         }

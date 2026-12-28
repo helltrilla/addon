@@ -115,8 +115,6 @@ public class AddonChatManager {
             AddonRemoteSync.inspectIncomingChat(plain);
         }
 
-        Component workingMsg = isInternalNotice ? message : AddonPlayerTags.decorateChatMessage(message, plain);
-
         if (!isInternalNotice && cfg.splitChatEnabled && cfg.chatWindows != null) {
             String plainLower = plain.toLowerCase(Locale.ROOT);
             boolean hideFromMain = false;
@@ -124,7 +122,7 @@ public class AddonChatManager {
             for (AddonConfig.ChatFilterWindow win : cfg.chatWindows) {
                 if (!win.enabled || win.keywords == null || win.keywords.isBlank()) continue;
                 if (matchesKeywords(plainLower, win.keywords)) {
-                    pushToMiniWindow(win.uid, workingMsg, plain, cfg.chatStackDuplicates);
+                    pushToMiniWindow(win.uid, message, plain, cfg.chatStackDuplicates);
                     if (win.hideFromMain) {
                         hideFromMain = true;
                     }
@@ -154,7 +152,7 @@ public class AddonChatManager {
                     lines.remove(i);
                     acc.addon$invokeRefreshTrimmedMessages();
 
-                    MutableComponent stacked = workingMsg.copy().append(Component.literal(" §8[§cx" + nextCount + "§8]"));
+                    MutableComponent stacked = message.copy().append(Component.literal(" §8[§cx" + nextCount + "§8]"));
                     reenteringMainChat = true;
                     try {
                         acc.addon$invokeAddMessage(stacked, null, source, tag);
@@ -168,21 +166,6 @@ public class AddonChatManager {
                     return true;
                 }
             }
-        }
-
-        if (workingMsg != message) {
-            ChatComponentAccessor acc = (ChatComponentAccessor) chatComp;
-            reenteringMainChat = true;
-            try {
-                acc.addon$invokeAddMessage(workingMsg, null, source, tag);
-            } finally {
-                reenteringMainChat = false;
-            }
-            List<GuiMessage> lines = acc.addon$getAllMessages();
-            if (!lines.isEmpty()) {
-                mainChatMeta.put(lines.get(0), new StackMeta(plain, 1));
-            }
-            return true;
         }
 
         return false;

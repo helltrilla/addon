@@ -20,15 +20,7 @@ public class AddonScreen extends Screen {
     private static final int PANEL_W = 504;
     private static final int PANEL_H = 274;
 
-    private static int activeTab = 0; // 0 = ГЛАВНАЯ, 1 = ЧАТ & БИНДЫ, 2 = КАРТА, 3 = ИГРОКИ, 4 = КЛАН
-
-    // Persistent draft fields for Player Tag Editor
-    private static String  draftTagName   = "";
-    private static int     draftTagRole   = 0; // 0 = Соклан (Значок), 1 = Враг / Метка
-    private static int     draftTagColor  = 1; // Default Emerald for Clanmate
-    private static String  draftTagBadge  = "";
-    private static boolean draftColorNick = true;
-    private static int     tagFilterMode  = 0; // 0 = Все, 1 = Сокланы, 2 = Враги
+    private static int activeTab = 0; // 0 = ГЛАВНАЯ, 1 = ЧАТ & БИНДЫ, 2 = КАРТА, 3 = КЛАН
 
     private record HitBox(int id, int x, int y, int w, int h, int kind, double min, double max) {
         boolean contains(double mx, double my) {
@@ -40,24 +32,20 @@ public class AddonScreen extends Screen {
     private final List<HitBox> hits = new ArrayList<>();
     private int activeSliderId = 0;
 
-    // 0=none, 1=clickerBind, 2=openGuiBind, 4=xrayToggleBind, 5=xrayPickBind, 6=zoomOut, 7=zoomIn, 1000+i=commandBind[i]
+    // 0=none, 1=clickerBind, 2=openGuiBind, 6=zoomOut, 7=zoomIn, 1000+i=commandBind[i]
     private int capturingBindSlot = 0;
 
-    // 0=none, 1=CPS, 2=autoMsgText, 4=draftTagName, 5=draftTagBadge, 6=TG, 7=DS, 8=clanPoints, 1000+i=cmd, 2000+i=chatTitle, 3000+i=chatKw
+    // 0=none, 1=CPS, 2=autoMsgText, 6=TG, 7=DS, 8=clanPoints, 9=clanGold, 10=bosses, 1000+i=cmd, 2000+i=chatTitle, 3000+i=chatKw
     private int editingTextTarget = 0;
     private String textEditBuf = "";
 
-    private int xrayScroll    = 0;
     private int bindScroll    = 0;
     private int chatWinScroll = 0;
     private int radarScroll   = 0;
-    private int tagListScroll = 0;
 
-    private int xrayListX, xrayListY, xrayListW, xrayListH;
     private int bindListX, bindListY, bindListW, bindListH;
     private int chatListX, chatListY, chatListW, chatListH;
     private int radarListX, radarListY, radarListW, radarListH;
-    private int tagListX, tagListY, tagListW, tagListH;
 
     private String hoverTooltip = null;
     private long contactsSavedUntilMs = 0L;
@@ -70,6 +58,7 @@ public class AddonScreen extends Screen {
     public AddonScreen(Screen parent) {
         super(Component.literal("Addon"));
         this.parent = parent;
+        if (activeTab < 0 || activeTab > 3) activeTab = 0;
         AddonRemoteSync.recordHumanActivity();
         AddonRemoteSync.triggerImmediateSync();
     }
@@ -110,7 +99,7 @@ public class AddonScreen extends Screen {
         this.extractBackground(gfx, mouseX, mouseY, a);
         hits.clear();
         hoverTooltip = null;
-        xrayListW = bindListW = chatListW = radarListW = tagListW = 0;
+        bindListW = chatListW = radarListW = 0;
 
         AddonConfig cfg = AddonClient.CONFIG;
 
@@ -139,7 +128,7 @@ public class AddonScreen extends Screen {
         AddonUiTheme.drawRoundedOutline(gfx, px + 40, py + 19, 34, 10, AddonUiTheme.RED_CORE);
         gfx.centeredText(this.font, "26.2", px + 57, py + 20, AddonUiTheme.WHITE_SILVER);
 
-        // Center 5-Tab Segmented Pill Bar (or input capture banner)
+        // Center 4-Tab Segmented Pill Bar (or input capture banner)
         int segX = px + 98;
         int segY = py + 8;
         int segW = 368;
@@ -156,11 +145,10 @@ public class AddonScreen extends Screen {
             AddonUiTheme.fillRounded(gfx, segX, segY, segW, segH, 0xFF131218);
             AddonUiTheme.drawRoundedOutline(gfx, segX, segY, segW, segH, AddonUiTheme.BORDER_SUBTLE);
             String clanTabLbl = cfg.clanShareConfirmed ? "§a• §fКЛАН" : "КЛАН";
-            drawTabPill(gfx, 1, segX + 2,   segY + 2, 68, 17, "ГЛАВНАЯ",     activeTab == 0, mouseX, mouseY);
-            drawTabPill(gfx, 3, segX + 72,  segY + 2, 58, 17, "КАРТА",       activeTab == 2, mouseX, mouseY);
-            drawTabPill(gfx, 4, segX + 132, segY + 2, 66, 17, "ИГРОКИ",      activeTab == 3, mouseX, mouseY);
-            drawTabPill(gfx, 2, segX + 200, segY + 2, 96, 17, "ЧАТ & БИНДЫ", activeTab == 1, mouseX, mouseY);
-            drawTabPill(gfx, 5, segX + 298, segY + 2, 68, 17, clanTabLbl,    activeTab == 4, mouseX, mouseY);
+            drawTabPill(gfx, 1, segX + 2,   segY + 2,  84, 17, "ГЛАВНАЯ",     activeTab == 0, mouseX, mouseY);
+            drawTabPill(gfx, 3, segX + 88,  segY + 2,  76, 17, "КАРТА",       activeTab == 2, mouseX, mouseY);
+            drawTabPill(gfx, 2, segX + 166, segY + 2, 116, 17, "ЧАТ & БИНДЫ", activeTab == 1, mouseX, mouseY);
+            drawTabPill(gfx, 4, segX + 284, segY + 2,  82, 17, clanTabLbl,    activeTab == 3, mouseX, mouseY);
         }
 
         // Right Header Clean Close [✕] Button
@@ -171,47 +159,21 @@ public class AddonScreen extends Screen {
 
         int colY = py + 43;
         int colH = PANEL_H - 50; // 224px
+        int wideW = 240;
+        int gap   = 8;
+        int leftX  = px + 8;
+        int rightX = leftX + wideW + gap;
 
         if (activeTab == 0) {
-            int colW = 158;
-            int gap  = 7;
-            int c1x = px + 8;
-            int c2x = c1x + colW + gap;
-            int c3x = c2x + colW + gap;
-
-            drawColumn1Clicker(gfx, cfg, c1x, colY, colW, colH, mouseX, mouseY);
-            drawColumn2Xray(gfx, cfg, c2x, colY, colW, colH, mouseX, mouseY);
-            drawColumn3QolBoosts(gfx, cfg, c3x, colY, colW, colH, mouseX, mouseY);
+            drawColumn1Clicker(gfx, cfg, leftX, colY, wideW, colH, mouseX, mouseY);
+            drawColumn3QolBoosts(gfx, cfg, rightX, colY, wideW, colH, mouseX, mouseY);
         } else if (activeTab == 2) {
-            int wideW = 240;
-            int gap   = 8;
-            int leftX  = px + 8;
-            int rightX = leftX + wideW + gap;
-
             drawTabMinimapSettings(gfx, cfg, leftX, colY, wideW, colH, mouseX, mouseY);
             drawTabMinimapRadar(gfx, cfg, rightX, colY, wideW, colH, mouseX, mouseY);
         } else if (activeTab == 3) {
-            int wideW = 240;
-            int gap   = 8;
-            int leftX  = px + 8;
-            int rightX = leftX + wideW + gap;
-
-            drawTabPlayersEditor(gfx, cfg, leftX, colY, wideW, colH, mouseX, mouseY);
-            drawTabPlayersList(gfx, cfg, rightX, colY, wideW, colH, mouseX, mouseY);
-        } else if (activeTab == 4) {
-            int wideW = 240;
-            int gap   = 8;
-            int leftX  = px + 8;
-            int rightX = leftX + wideW + gap;
-
             drawTabClanSync(gfx, cfg, leftX, colY, wideW, colH, mouseX, mouseY);
             drawTabClanContactsInfo(gfx, cfg, rightX, colY, wideW, colH, mouseX, mouseY);
         } else {
-            int wideW = 240;
-            int gap   = 8;
-            int leftX  = px + 8;
-            int rightX = leftX + wideW + gap;
-
             drawTab2SplitChats(gfx, cfg, leftX, colY, wideW, colH, mouseX, mouseY);
             drawTab2BindsAndAutoMsg(gfx, cfg, rightX, colY, wideW, colH, mouseX, mouseY);
         }
@@ -517,98 +479,6 @@ public class AddonScreen extends Screen {
         drawCycleRow(gfx, 20, x + 6 + halfW + 3, cy, rightW, 17, trimTextStart("Меню: " + gBind, rightW - 10), mx, my);
     }
 
-    private void drawColumn2Xray(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
-        drawCardFrame(gfx, x, y, w, h, "X-RAY БЛОКИ");
-        int cy = y + 22;
-
-        String xrayTitle = cfg.xrayEnabled
-                ? ("X-Ray блоки §c[" + AddonClient.XRAY.getFoundCount() + "]")
-                : "X-Ray блоки";
-        drawToggleRow(gfx, 30, x + 6, cy, w - 12, 17, xrayTitle, cfg.xrayEnabled, mx, my);
-        cy += 20;
-
-        int halfW = (w - 15) / 2;
-        String xKey = (capturingBindSlot == 4) ? "§e..." : ("§c" + AddonConfig.formatBindShort(cfg.xrayToggleBind));
-        String yKey = (capturingBindSlot == 5) ? "§e..." : ("§f" + AddonConfig.formatBindShort(cfg.xrayPickBind));
-        drawCycleRow(gfx, 31, x + 6, cy, halfW, 15, "Вкл: " + xKey, mx, my);
-        drawCycleRow(gfx, 32, x + 6 + halfW + 3, cy, w - 15 - halfW, 15, "Прицел: " + yKey, mx, my);
-        if (isRowHovered(x + 6 + halfW + 3, cy, w - 15 - halfW, 15, mx, my)) {
-            hoverTooltip = "Наведи прицел на блок или 3D-руну и нажми [" + AddonConfig.formatBind(cfg.xrayPickBind) + "]";
-        }
-        cy += 18;
-
-        drawActionBtn(gfx, 33, x + 6, cy, w - 12, 16, "+ По прицелу (" + AddonConfig.formatBindShort(cfg.xrayPickBind) + ")", false, mx, my);
-        cy += 19;
-
-        gfx.text(this.font, "Радиус: §f" + cfg.xrayRadius + " §7бл.", x + 7, cy, AddonUiTheme.TEXT_MUTED);
-        cy += 10;
-        drawSliderBar(gfx, 35, x + 7, cy, w - 14, cfg.xrayRadius, 16.0, 96.0, false);
-        cy += 14;
-
-        int chipW = 22;
-        int cx = x + 6;
-        drawMiniToggleChip(gfx, 36, cx, cy, chipW, 13, "Алм", cfg.hasPreset(AddonConfig.PRESET_DIAMONDS), mx, my); cx += chipW + 2;
-        drawMiniToggleChip(gfx, 37, cx, cy, chipW, 13, "Нез", cfg.hasPreset(AddonConfig.PRESET_NETHERITE), mx, my); cx += chipW + 2;
-        drawMiniToggleChip(gfx, 38, cx, cy, chipW, 13, "Руд", cfg.hasPreset(AddonConfig.PRESET_ORES), mx, my); cx += chipW + 2;
-        drawMiniToggleChip(gfx, 39, cx, cy, chipW, 13, "Сун", cfg.hasPreset(AddonConfig.PRESET_STORAGE), mx, my); cx += chipW + 2;
-        drawMiniToggleChip(gfx, 40, cx, cy, chipW, 13, "Спв", cfg.hasPreset(AddonConfig.PRESET_SPAWNERS), mx, my); cx += chipW + 2;
-        drawMiniToggleChip(gfx, 43, cx, cy, 26, 13, "3D", cfg.hasPreset(AddonConfig.PRESET_CUSTOM_3D), mx, my);
-        if (isRowHovered(cx, cy, 26, 13, mx, my)) {
-            hoverTooltip = "Подсветка всех кастомных 3D-объектов и рун (ItemDisplay / BlockDisplay / ArmorStand)";
-        }
-        cy += 16;
-
-        xrayListX = x + 6;
-        xrayListY = cy;
-        xrayListW = w - 12;
-        xrayListH = (y + h - 20) - cy;
-
-        AddonUiTheme.fillRounded(gfx, xrayListX, xrayListY, xrayListW, xrayListH, AddonUiTheme.BG_LIST);
-        AddonUiTheme.drawRoundedOutline(gfx, xrayListX, xrayListY, xrayListW, xrayListH, AddonUiTheme.BORDER_SUBTLE);
-
-        int rowH = 12;
-        int visibleRows = Math.max(1, xrayListH / rowH);
-        int maxScroll = Math.max(0, cfg.xrayBlocks.size() - visibleRows);
-        xrayScroll = Math.max(0, Math.min(maxScroll, xrayScroll));
-
-        gfx.enableScissor(xrayListX + 1, xrayListY + 1, xrayListX + xrayListW - 1, xrayListY + xrayListH - 1);
-        if (cfg.xrayBlocks.isEmpty()) {
-            gfx.centeredText(this.font, "§8Список пуст [" + AddonConfig.formatBindShort(cfg.xrayPickBind) + "]",
-                    xrayListX + xrayListW / 2, xrayListY + xrayListH / 2 - 4, AddonUiTheme.TEXT_DIM);
-        } else {
-            for (int i = xrayScroll; i < cfg.xrayBlocks.size() && (i - xrayScroll) < visibleRows; i++) {
-                String id = cfg.xrayBlocks.get(i);
-                int ry = xrayListY + 1 + (i - xrayScroll) * rowH;
-                boolean rHov = isRowHovered(xrayListX + 1, ry, xrayListW - 2, rowH, mx, my);
-                if (rHov) {
-                    gfx.fill(xrayListX + 1, ry, xrayListX + xrayListW - 1, ry + rowH, AddonUiTheme.BG_ROW_HOV);
-                }
-
-                int bCol = AddonXrayRenderer.getBlockColor(id);
-                gfx.fill(xrayListX + 4, ry + 3, xrayListX + 9, ry + 8, bCol);
-
-                String bName = trimTextStart(AddonXrayRenderer.getLocalizedBlockName(id), xrayListW - 26);
-                gfx.text(this.font, bName, xrayListX + 12, ry + 2, AddonUiTheme.WHITE_SILVER);
-
-                int delX = xrayListX + xrayListW - 12;
-                boolean delHov = isRowHovered(delX, ry, 11, rowH, mx, my);
-                gfx.text(this.font, "✕", delX + 2, ry + 2, delHov ? AddonUiTheme.RED_BRIGHT : AddonUiTheme.TEXT_DIM);
-                hits.add(new HitBox(2000 + i, delX, ry, 11, rowH, 0, 0, 0));
-            }
-        }
-        gfx.disableScissor();
-
-        if (maxScroll > 0) {
-            int barH = Math.max(8, (xrayListH - 2) * visibleRows / Math.max(1, cfg.xrayBlocks.size()));
-            int barY = xrayListY + 1 + (xrayListH - 2 - barH) * xrayScroll / maxScroll;
-            gfx.fill(xrayListX + xrayListW - 2, barY, xrayListX + xrayListW - 1, barY + barH, AddonUiTheme.RED_CORE);
-        }
-
-        int botY = y + h - 17;
-        drawMiniBtn(gfx, 41, x + 6, botY, halfW, 13, "Стандарт", mx, my);
-        drawMiniBtn(gfx, 42, x + 6 + halfW + 3, botY, w - 15 - halfW, 13, "Очистить", mx, my);
-    }
-
     private void drawColumn3QolBoosts(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
         drawCardFrame(gfx, x, y, w, h, "ВИЗУАЛ & УДОБСТВА");
         int cy = y + 21;
@@ -619,7 +489,7 @@ public class AddonScreen extends Screen {
         AddonUiTheme.drawRoundedOutline(gfx, x + 6, cy, w - 12, 16, 0xFF3D1925);
         String fullProfile = "§f" + curNick + (lvl > 0 ? (" §8• §7Уровень: §e" + lvl) : "");
         if (this.font.width(fullProfile) > w - 20) {
-            fullProfile = "§f" + trimTextStart(curNick, 74) + (lvl > 0 ? (" §8• §7Ур. §e" + lvl) : "");
+            fullProfile = "§f" + trimTextStart(curNick, 120) + (lvl > 0 ? (" §8• §7Ур. §e" + lvl) : "");
         }
         gfx.centeredText(this.font, fullProfile, x + w / 2, cy + 4, AddonUiTheme.WHITE_PURE);
         cy += 20;
@@ -670,7 +540,7 @@ public class AddonScreen extends Screen {
         cy += 20;
 
         String clanBtnLbl = cfg.clanShareConfirmed ? "§a• §fКлан: шейр активен" : "Открыть вкладку КЛАН";
-        drawActionBtn(gfx, 5, x + 6, y + h - 20, w - 12, 15, clanBtnLbl, false, mx, my);
+        drawActionBtn(gfx, 4, x + 6, y + h - 20, w - 12, 15, clanBtnLbl, false, mx, my);
     }
 
     private void drawTabMinimapSettings(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
@@ -754,30 +624,21 @@ public class AddonScreen extends Screen {
                 AddonMinimapRenderer.NearbyPlayerEntry pe = nearby.get(i);
                 int ry = radarListY + 2 + (i - radarScroll) * rowH;
 
-                AddonConfig.PlayerTagEntry existing = cfg.findPlayerTag(pe.name());
-                boolean isClan  = (existing != null && existing.role == 0);
-                boolean isEnemy = (existing != null && existing.role == 1);
-
                 boolean hov = isRowHovered(radarListX + 2, ry, radarListW - 6, rowH - 2, mx, my);
                 AddonUiTheme.fillRounded(gfx, radarListX + 3, ry, radarListW - 7, rowH - 2,
                         hov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW);
 
                 int headX = radarListX + 7;
                 int headY = ry + 3;
-                int rimCol = existing != null ? AddonPlayerTags.getArgbColor(existing.colorIndex) : AddonUiTheme.WHITE_PURE;
-                gfx.fill(headX - 1, headY - 1, headX + 13, headY + 13, rimCol);
+                gfx.fill(headX - 1, headY - 1, headX + 13, headY + 13, AddonUiTheme.WHITE_PURE);
                 PlayerFaceExtractor.extractRenderState(gfx, pe.skin(), headX, headY, 12);
 
-                String arrow = pe.dy() >= 5 ? "§c▲" : (pe.dy() <= -5 ? "§7▼" : "");
-                String labelStr = trimTextStart(pe.name(), 92) + " §7" + String.format(Locale.US, "%.0fм", pe.dist()) + arrow;
-                gfx.text(this.font, labelStr, headX + 16, ry + 5,
-                        existing != null ? rimCol : AddonUiTheme.WHITE_PURE);
-
-                // Quick 1-click Clan / Enemy buttons right on nearby radar row!
-                int btnEnemyX = radarListX + radarListW - 38;
-                int btnClanX  = btnEnemyX - 34;
-                drawMiniToggleChip(gfx, 8000 + i, btnClanX,  ry + 2, 32, 14, "Клан", isClan,  mx, my);
-                drawMiniToggleChip(gfx, 8200 + i, btnEnemyX, ry + 2, 32, 14, "Враг", isEnemy, mx, my);
+                String arrow = pe.dy() >= 5 ? " §c▲" : (pe.dy() <= -5 ? " §7▼" : "");
+                String distStr = "§7" + String.format(Locale.US, "%.0fм", pe.dist()) + arrow;
+                int distW = this.font.width(distStr);
+                int nameMaxW = Math.max(40, radarListW - 34 - distW);
+                gfx.text(this.font, trimTextStart(pe.name(), nameMaxW), headX + 16, ry + 5, AddonUiTheme.WHITE_PURE);
+                gfx.text(this.font, distStr, radarListX + radarListW - distW - 8, ry + 5, AddonUiTheme.TEXT_MUTED);
             }
         }
         gfx.disableScissor();
@@ -786,196 +647,6 @@ public class AddonScreen extends Screen {
             int barH = Math.max(10, (radarListH - 4) * visRows / Math.max(1, nearby.size()));
             int barY = radarListY + 2 + (radarListH - 4 - barH) * radarScroll / maxScroll;
             gfx.fill(radarListX + radarListW - 3, barY, radarListX + radarListW - 1, barY + barH, AddonUiTheme.RED_CORE);
-        }
-    }
-
-    private void drawTabPlayersEditor(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
-        drawCardFrame(gfx, x, y, w, h, "ДОБАВИТЬ СОКЛАНА / МЕТКУ");
-        int cy = y + 21;
-
-        drawToggleRow(gfx, 110, x + 6, cy, w - 12, 16, "Метки игроков активны", cfg.playerTagsEnabled, mx, my);
-        cy += 19;
-
-        drawMiniToggleChip(gfx, 111, x + 6,   cy, 55, 14, "В мире",   cfg.playerTagsIn3d,     mx, my);
-        drawMiniToggleChip(gfx, 112, x + 64,  cy, 54, 14, "В Tab",    cfg.playerTagsInTab,    mx, my);
-        drawMiniToggleChip(gfx, 113, x + 121, cy, 55, 14, "На карте", cfg.playerTagsMinimap,  mx, my);
-        drawMiniToggleChip(gfx, 129, x + 179, cy, 55, 14, "В чате",   cfg.playerTagsInChat,   mx, my);
-        if (isRowHovered(x + 179, cy, 55, 14, mx, my)) {
-            hoverTooltip = "Мини-иконка соклана или врага рядом с ником игрока в чате";
-        }
-        cy += 18;
-
-        gfx.text(this.font, "Никнейм игрока:", x + 7, cy, AddonUiTheme.TEXT_MUTED);
-        cy += 11;
-
-        boolean edName = (editingTextTarget == 4);
-        int boxW = w - 12;
-        boolean nHov = isRowHovered(x + 6, cy, boxW, 15, mx, my);
-        AddonUiTheme.fillRounded(gfx, x + 6, cy, boxW, 15, edName ? 0xFF38101C : (nHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
-        AddonUiTheme.drawRoundedOutline(gfx, x + 6, cy, boxW, 15, edName ? AddonUiTheme.WHITE_PURE : AddonUiTheme.BORDER_SUBTLE);
-        String rawNameShown = edName ? (textEditBuf + "_") : (draftTagName.isEmpty() ? "§8Введи ник (Ctrl+V)..." : draftTagName);
-        gfx.text(this.font, edName ? trimTextEnd(rawNameShown, boxW - 8) : trimTextStart(rawNameShown, boxW - 8),
-                x + 10, cy + 4, AddonUiTheme.WHITE_PURE);
-        hits.add(new HitBox(114, x + 6, cy, boxW, 15, 3, 0, 0));
-        cy += 18;
-
-        int halfW = (w - 16) / 2;
-        drawMiniToggleChip(gfx, 115, x + 6, cy, halfW, 15, "★ Соклан (Значок)", draftTagRole == 0, mx, my);
-        drawMiniToggleChip(gfx, 116, x + 6 + halfW + 4, cy, w - 16 - halfW, 15, "⚔ Враг / Своя метка", draftTagRole == 1, mx, my);
-        cy += 19;
-
-        gfx.text(this.font, "Слово с цветным фоном:", x + 7, cy + 2, AddonUiTheme.TEXT_MUTED);
-        drawMiniToggleChip(gfx, 118, x + w - 70, cy, 64, 12, "Цвет ника", draftColorNick, mx, my);
-        cy += 14;
-
-        boolean edBadge = (editingTextTarget == 5);
-        boolean bHov = isRowHovered(x + 6, cy, boxW, 15, mx, my);
-        AddonUiTheme.fillRounded(gfx, x + 6, cy, boxW, 15, edBadge ? 0xFF38101C : (bHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW));
-        AddonUiTheme.drawRoundedOutline(gfx, x + 6, cy, boxW, 15, edBadge ? AddonUiTheme.WHITE_PURE : AddonUiTheme.BORDER_SUBTLE);
-        String rawBadgeShown = edBadge
-                ? (textEditBuf + "_")
-                : (draftTagBadge.isEmpty() ? "§8пусто = без плашки (напр. ВРАГ, ЛИДЕР)" : draftTagBadge);
-        gfx.text(this.font, edBadge ? trimTextEnd(rawBadgeShown, boxW - 8) : trimTextStart(rawBadgeShown, boxW - 8),
-                x + 10, cy + 4, AddonUiTheme.WHITE_PURE);
-        hits.add(new HitBox(117, x + 6, cy, boxW, 15, 3, 0, 0));
-        cy += 18;
-
-        // 8 Clickable Color Swatches
-        gfx.text(this.font, "Цвет метки:", x + 7, cy + 3, AddonUiTheme.TEXT_MUTED);
-        int swStartX = x + 98;
-        for (int cIdx = 0; cIdx < AddonPlayerTags.PALETTE.length; cIdx++) {
-            int sx = swStartX + cIdx * 17;
-            int colArgb = AddonPlayerTags.getArgbColor(cIdx);
-            boolean sel = (draftTagColor == cIdx);
-            boolean sHov = isRowHovered(sx, cy, 14, 13, mx, my);
-            if (sel || sHov) {
-                gfx.fill(sx - 1, cy - 1, sx + 15, cy + 14, sel ? AddonUiTheme.WHITE_PURE : 0x88FFFFFF);
-            }
-            gfx.fill(sx, cy, sx + 14, cy + 13, 0xFF0A090E);
-            gfx.fill(sx + 1, cy + 1, sx + 13, cy + 12, colArgb);
-            if (sHov) {
-                hoverTooltip = "Цвет: " + AddonPlayerTags.getColor(cIdx).title();
-            }
-            hits.add(new HitBox(120 + cIdx, sx, cy, 14, 13, 0, 0, 0));
-        }
-        cy += 17;
-
-        // Live In-Game Preview Strip
-        AddonUiTheme.fillRounded(gfx, x + 6, cy, boxW, 19, 0xFF0B0A0F);
-        AddonUiTheme.drawRoundedOutline(gfx, x + 6, cy, boxW, 19, AddonUiTheme.BORDER_SUBTLE);
-        String previewName = (editingTextTarget == 4 && !textEditBuf.isBlank()) ? textEditBuf : draftTagName;
-        String previewWord = (editingTextTarget == 5) ? textEditBuf : draftTagBadge;
-        Component previewComp = AddonPlayerTags.buildPreview(previewName, draftTagRole, draftTagColor, previewWord, draftColorNick);
-        int pw = this.font.width(previewComp);
-        gfx.enableScissor(x + 8, cy + 1, x + boxW - 2, cy + 18);
-        gfx.text(this.font, previewComp, x + 6 + Math.max(4, (boxW - pw) / 2), cy + 6, AddonUiTheme.WHITE_PURE);
-        gfx.disableScissor();
-        cy += 23;
-
-        drawActionBtn(gfx, 119, x + 6, cy, boxW, 18, "+ Сохранить метку игрока", false, mx, my);
-        cy += 21;
-
-        gfx.centeredText(this.font, "§8Ванильная видимость (без шифта/инвиза)", x + w / 2, cy, AddonUiTheme.TEXT_DIM);
-    }
-
-    private void drawTabPlayersList(GuiGraphicsExtractor gfx, AddonConfig cfg, int x, int y, int w, int h, int mx, int my) {
-        int total = cfg.playerTags != null ? cfg.playerTags.size() : 0;
-        int clans = 0;
-        int enemies = 0;
-        List<Integer> filteredIndices = new ArrayList<>();
-        if (cfg.playerTags != null) {
-            for (int i = 0; i < cfg.playerTags.size(); i++) {
-                AddonConfig.PlayerTagEntry t = cfg.playerTags.get(i);
-                if (t == null) continue;
-                if (t.role == 0) clans++; else enemies++;
-                if (tagFilterMode == 1 && t.role != 0) continue;
-                if (tagFilterMode == 2 && t.role != 1) continue;
-                filteredIndices.add(i);
-            }
-        }
-
-        drawCardFrame(gfx, x, y, w, h, "СОКЛАНЫ & ВРАГИ (" + total + ")");
-        int cy = y + 21;
-
-        drawMiniToggleChip(gfx, 130, x + 6,   cy, 74, 14, "Все (" + total + ")",      tagFilterMode == 0, mx, my);
-        drawMiniToggleChip(gfx, 131, x + 83,  cy, 74, 14, "Клан (" + clans + ")",     tagFilterMode == 1, mx, my);
-        drawMiniToggleChip(gfx, 132, x + 160, cy, 74, 14, "Враги (" + enemies + ")",  tagFilterMode == 2, mx, my);
-        cy += 18;
-
-        tagListX = x + 6;
-        tagListY = cy;
-        tagListW = w - 12;
-        tagListH = (y + h - 6) - cy;
-
-        AddonUiTheme.fillRounded(gfx, tagListX, tagListY, tagListW, tagListH, AddonUiTheme.BG_LIST);
-        AddonUiTheme.drawRoundedOutline(gfx, tagListX, tagListY, tagListW, tagListH, AddonUiTheme.BORDER_SUBTLE);
-
-        int rowH = 20;
-        int visRows = Math.max(1, tagListH / rowH);
-        int maxScroll = Math.max(0, filteredIndices.size() - visRows);
-        tagListScroll = Math.max(0, Math.min(maxScroll, tagListScroll));
-
-        gfx.enableScissor(tagListX + 1, tagListY + 1, tagListX + tagListW - 1, tagListY + tagListH - 1);
-        if (filteredIndices.isEmpty()) {
-            gfx.centeredText(this.font, "§8Список пуст — добавь слева или во вкладке КАРТА",
-                    tagListX + tagListW / 2, tagListY + tagListH / 2 - 4, AddonUiTheme.TEXT_DIM);
-        } else {
-            for (int row = tagListScroll; row < filteredIndices.size() && (row - tagListScroll) < visRows; row++) {
-                int realIdx = filteredIndices.get(row);
-                AddonConfig.PlayerTagEntry entry = cfg.playerTags.get(realIdx);
-                int ry = tagListY + 2 + (row - tagListScroll) * rowH;
-
-                boolean rHov = isRowHovered(tagListX + 3, ry, tagListW - 7, rowH - 2, mx, my);
-                AddonUiTheme.fillRounded(gfx, tagListX + 3, ry, tagListW - 7, rowH - 2,
-                        rHov ? AddonUiTheme.BG_ROW_HOV : AddonUiTheme.BG_ROW);
-
-                // 1. Enable switch
-                int swX = tagListX + 6;
-                boolean swHov = isRowHovered(swX, ry + 2, 20, 14, mx, my);
-                AddonUiTheme.drawSwitch(gfx, swX, ry + 4, entry.enabled, swHov);
-                hits.add(new HitBox(9000 + realIdx, swX, ry + 2, 20, 14, 0, 0, 0));
-
-                // 2. Live rendered badge + nickname (click to load into editor!)
-                int prevX = swX + 23;
-                int prevW = tagListW - 96;
-                Component comp = AddonPlayerTags.buildPreview(entry.name, entry.role, entry.colorIndex, entry.badgeText, entry.colorNick);
-                gfx.enableScissor(prevX, ry + 1, prevX + prevW, ry + rowH - 2);
-                gfx.text(this.font, comp, prevX + 2, ry + 5, entry.enabled ? AddonUiTheme.WHITE_PURE : AddonUiTheme.TEXT_DIM);
-                gfx.disableScissor();
-                if (isRowHovered(prevX, ry + 2, prevW, 14, mx, my)) {
-                    hoverTooltip = "Нажми, чтобы редактировать [" + entry.name + "] слева";
-                }
-                hits.add(new HitBox(9100 + realIdx, prevX, ry + 2, prevW, 14, 0, 0, 0));
-
-                // 3. Color cycle swatch
-                int colX = tagListX + tagListW - 65;
-                int cArgb = AddonPlayerTags.getArgbColor(entry.colorIndex);
-                boolean cHov = isRowHovered(colX, ry + 3, 12, 12, mx, my);
-                gfx.fill(colX - 1, ry + 2, colX + 13, ry + 16, cHov ? AddonUiTheme.WHITE_PURE : AddonUiTheme.BORDER_SUBTLE);
-                gfx.fill(colX, ry + 3, colX + 12, ry + 15, cArgb);
-                if (cHov) {
-                    hoverTooltip = "Сменить цвет (" + AddonPlayerTags.getColor(entry.colorIndex).title() + ")";
-                }
-                hits.add(new HitBox(9200 + realIdx, colX, ry + 2, 13, 14, 0, 0, 0));
-
-                // 4. Role chip (Клан <-> Враг)
-                int roleX = colX + 15;
-                drawMiniToggleChip(gfx, 9300 + realIdx, roleX, ry + 2, 33, 14,
-                        entry.role == 0 ? "Клан" : "Враг", entry.role == 0, mx, my);
-
-                // 5. Delete [✕]
-                int delX = roleX + 35;
-                boolean delHov = isRowHovered(delX, ry + 2, 12, 14, mx, my);
-                gfx.text(this.font, "✕", delX + 2, ry + 5, delHov ? AddonUiTheme.RED_BRIGHT : AddonUiTheme.TEXT_DIM);
-                hits.add(new HitBox(9400 + realIdx, delX, ry + 2, 12, 14, 0, 0, 0));
-            }
-        }
-        gfx.disableScissor();
-
-        if (maxScroll > 0) {
-            int barH = Math.max(10, (tagListH - 4) * visRows / Math.max(1, filteredIndices.size()));
-            int barY = tagListY + 2 + (tagListH - 4 - barH) * tagListScroll / maxScroll;
-            gfx.fill(tagListX + tagListW - 3, barY, tagListX + tagListW - 1, barY + barH, AddonUiTheme.RED_CORE);
         }
     }
 
@@ -1337,12 +1008,6 @@ public class AddonScreen extends Screen {
         if (hitId == 73) {
             editingTextTarget = 2;
             textEditBuf = cfg.autoMsgText != null ? cfg.autoMsgText : "";
-        } else if (hitId == 114) {
-            editingTextTarget = 4;
-            textEditBuf = draftTagName != null ? draftTagName : "";
-        } else if (hitId == 117) {
-            editingTextTarget = 5;
-            textEditBuf = draftTagBadge != null ? draftTagBadge : "";
         } else if (hitId == 141) {
             editingTextTarget = 6;
             textEditBuf = cfg.contactTelegram != null ? cfg.contactTelegram : "";
@@ -1410,10 +1075,6 @@ public class AddonScreen extends Screen {
         int dir = scrollY > 0 ? 1 : (scrollY < 0 ? -1 : 0);
         if (dir == 0) return false;
 
-        if (xrayListW > 0 && mouseX >= xrayListX && mouseX <= xrayListX + xrayListW && mouseY >= xrayListY && mouseY <= xrayListY + xrayListH) {
-            xrayScroll = Math.max(0, xrayScroll - dir);
-            return true;
-        }
         if (bindListW > 0 && mouseX >= bindListX && mouseX <= bindListX + bindListW && mouseY >= bindListY && mouseY <= bindListY + bindListH) {
             bindScroll = Math.max(0, bindScroll - dir);
             return true;
@@ -1424,10 +1085,6 @@ public class AddonScreen extends Screen {
         }
         if (radarListW > 0 && mouseX >= radarListX && mouseX <= radarListX + radarListW && mouseY >= radarListY && mouseY <= radarListY + radarListH) {
             radarScroll = Math.max(0, radarScroll - dir);
-            return true;
-        }
-        if (tagListW > 0 && mouseX >= tagListX && mouseX <= tagListX + tagListW && mouseY >= tagListY && mouseY <= tagListY + tagListH) {
-            tagListScroll = Math.max(0, tagListScroll - dir);
             return true;
         }
 
@@ -1445,11 +1102,6 @@ public class AddonScreen extends Screen {
                     return true;
                 } else if (hb.id == 15) {
                     cfg.jitterMs = Math.max(0, Math.min(250, cfg.jitterMs + dir * 2));
-                    cfg.save();
-                    return true;
-                } else if (hb.id == 35) {
-                    cfg.xrayRadius = Math.max(16, Math.min(96, cfg.xrayRadius + dir * 4));
-                    AddonClient.XRAY.markDirty();
                     cfg.save();
                     return true;
                 } else if (hb.id == 72) {
@@ -1526,8 +1178,6 @@ public class AddonScreen extends Screen {
     }
 
     private static int getMaxLenForTarget(int target) {
-        if (target == 4) return 32;
-        if (target == 5) return 18;
         if (target == 6 || target == 7) return 64;
         if (target == 8 || target == 9 || target == 10) return 12;
         if (target >= 2000 && target < 3000) return 28;
@@ -1598,10 +1248,6 @@ public class AddonScreen extends Screen {
         } else if (target == 2) {
             cfg.autoMsgText = limitLen(textEditBuf.trim(), 240);
             cfg.save();
-        } else if (target == 4) {
-            draftTagName = limitLen(textEditBuf.trim(), 32);
-        } else if (target == 5) {
-            draftTagBadge = limitLen(textEditBuf.trim(), 18);
         } else if (target == 6) {
             cfg.contactTelegram = limitLen(textEditBuf.trim(), 64);
             cfg.save();
@@ -1663,8 +1309,6 @@ public class AddonScreen extends Screen {
         AddonConfig cfg = AddonClient.CONFIG;
         if (capturingBindSlot == 1) cfg.toggleClickerBind = code;
         else if (capturingBindSlot == 2) cfg.openGuiBind = (code == 0 ? GLFW.GLFW_KEY_RIGHT_SHIFT : code);
-        else if (capturingBindSlot == 4) cfg.xrayToggleBind = code;
-        else if (capturingBindSlot == 5) cfg.xrayPickBind = code;
         else if (capturingBindSlot == 6) cfg.minimapZoomOutBind = code;
         else if (capturingBindSlot == 7) cfg.minimapZoomInBind = code;
         else if (capturingBindSlot >= 1000) {
@@ -1684,13 +1328,6 @@ public class AddonScreen extends Screen {
         if (hb.id == 12) {
             double v = hb.min * Math.pow(hb.max / hb.min, t);
             cfg.targetCps = Math.round(v * 100.0) / 100.0;
-        } else if (hb.id == 35) {
-            double v = hb.min + (hb.max - hb.min) * t;
-            int newR = (int) Math.round(v);
-            if (newR != cfg.xrayRadius) {
-                cfg.xrayRadius = newR;
-                AddonClient.XRAY.markDirty();
-            }
         } else if (hb.id == 72) {
             double v = hb.min + (hb.max - hb.min) * t;
             cfg.autoMsgIntervalMin = Math.round(v * 10.0) / 10.0;
@@ -1709,7 +1346,6 @@ public class AddonScreen extends Screen {
         if (id == 2) { activeTab = 1; return; }
         if (id == 3) { activeTab = 2; return; }
         if (id == 4) { activeTab = 3; return; }
-        if (id == 5) { activeTab = 4; return; }
 
         if (id == 150) {
             cfg.clanShareConfirmed = !cfg.clanShareConfirmed;
@@ -1810,94 +1446,6 @@ public class AddonScreen extends Screen {
             return;
         }
 
-        if (id >= 120 && id < 128) {
-            draftTagColor = id - 120;
-            return;
-        }
-
-        // Quick 1-click Clan / Enemy buttons inside Nearby Radar list
-        if (id >= 8000 && id < 8400) {
-            boolean clickEnemy = (id >= 8200);
-            int idx = clickEnemy ? (id - 8200) : (id - 8000);
-            List<AddonMinimapRenderer.NearbyPlayerEntry> nearby = AddonClient.MINIMAP.getNearbyPlayers(mc, 260.0);
-            if (idx >= 0 && idx < nearby.size()) {
-                String pName = nearby.get(idx).name();
-                AddonConfig.PlayerTagEntry existing = cfg.findPlayerTag(pName);
-                int targetRole = clickEnemy ? 1 : 0;
-                if (existing != null && existing.role == targetRole) {
-                    cfg.playerTags.remove(existing);
-                    cfg.save();
-                } else {
-                    int defCol = clickEnemy ? 0 : 1;
-                    String defWord = clickEnemy ? "ВРАГ" : "";
-                    cfg.upsertPlayerTag(pName, targetRole, defCol, defWord, true);
-                }
-            }
-            return;
-        }
-
-        // Player Tags List rows (9000..9499)
-        if (id >= 9000 && id < 9100) {
-            int idx = id - 9000;
-            if (idx >= 0 && idx < cfg.playerTags.size()) {
-                cfg.playerTags.get(idx).enabled = !cfg.playerTags.get(idx).enabled;
-                cfg.save();
-            }
-            return;
-        }
-        if (id >= 9100 && id < 9200) {
-            int idx = id - 9100;
-            if (idx >= 0 && idx < cfg.playerTags.size()) {
-                AddonConfig.PlayerTagEntry t = cfg.playerTags.get(idx);
-                draftTagName   = t.name;
-                draftTagRole   = t.role;
-                draftTagColor  = t.colorIndex;
-                draftTagBadge  = t.badgeText != null ? t.badgeText : "";
-                draftColorNick = t.colorNick;
-            }
-            return;
-        }
-        if (id >= 9200 && id < 9300) {
-            int idx = id - 9200;
-            if (idx >= 0 && idx < cfg.playerTags.size()) {
-                AddonConfig.PlayerTagEntry t = cfg.playerTags.get(idx);
-                t.colorIndex = (t.colorIndex + 1) % AddonPlayerTags.PALETTE.length;
-                cfg.save();
-            }
-            return;
-        }
-        if (id >= 9300 && id < 9400) {
-            int idx = id - 9300;
-            if (idx >= 0 && idx < cfg.playerTags.size()) {
-                AddonConfig.PlayerTagEntry t = cfg.playerTags.get(idx);
-                t.role = (t.role == 0) ? 1 : 0;
-                if (t.role == 1 && t.colorIndex == 1) t.colorIndex = 0;
-                else if (t.role == 0 && t.colorIndex == 0 && "ВРАГ".equalsIgnoreCase(t.badgeText)) {
-                    t.colorIndex = 1;
-                    t.badgeText = "";
-                }
-                cfg.save();
-            }
-            return;
-        }
-        if (id >= 9400 && id < 9500) {
-            int idx = id - 9400;
-            if (idx >= 0 && idx < cfg.playerTags.size()) {
-                cfg.playerTags.remove(idx);
-                cfg.save();
-            }
-            return;
-        }
-
-        if (id >= 2000 && id < 3000) {
-            int idx = id - 2000;
-            if (idx >= 0 && idx < cfg.xrayBlocks.size()) {
-                cfg.xrayBlocks.remove(idx);
-                AddonClient.XRAY.markDirty();
-                cfg.save();
-            }
-            return;
-        }
         if (id >= 3000 && id < 4000) {
             int idx = id - 3000;
             if (idx >= 0 && idx < cfg.commandBinds.size()) {
@@ -1968,35 +1516,6 @@ public class AddonScreen extends Screen {
             case 18 -> cfg.showHud = !cfg.showHud;
             case 19 -> { capturingBindSlot = 1; return; }
             case 20 -> { capturingBindSlot = 2; return; }
-
-            case 30 -> {
-                cfg.xrayEnabled = !cfg.xrayEnabled;
-                AddonClient.XRAY.markDirty();
-            }
-            case 31 -> { capturingBindSlot = 4; return; }
-            case 32 -> { capturingBindSlot = 5; return; }
-            case 33 -> {
-                if (mc.player != null) {
-                    AddonClient.XRAY.toggleLookAtBlock(mc, cfg);
-                }
-                return;
-            }
-            case 36 -> { cfg.togglePreset(AddonConfig.PRESET_DIAMONDS);  AddonClient.XRAY.markDirty(); }
-            case 37 -> { cfg.togglePreset(AddonConfig.PRESET_NETHERITE); AddonClient.XRAY.markDirty(); }
-            case 38 -> { cfg.togglePreset(AddonConfig.PRESET_ORES);      AddonClient.XRAY.markDirty(); }
-            case 39 -> { cfg.togglePreset(AddonConfig.PRESET_STORAGE);   AddonClient.XRAY.markDirty(); }
-            case 40 -> { cfg.togglePreset(AddonConfig.PRESET_SPAWNERS);  AddonClient.XRAY.markDirty(); }
-            case 43 -> { cfg.togglePreset(AddonConfig.PRESET_CUSTOM_3D); AddonClient.XRAY.markDirty(); }
-            case 41 -> {
-                cfg.xrayBlocks = AddonConfig.createDefaultXrayBlocks();
-                xrayScroll = 0;
-                AddonClient.XRAY.markDirty();
-            }
-            case 42 -> {
-                cfg.xrayBlocks.clear();
-                xrayScroll = 0;
-                AddonClient.XRAY.markDirty();
-            }
 
             case 50 -> cfg.fullBright = !cfg.fullBright;
             case 56 -> cfg.antiBlind = !cfg.antiBlind;
@@ -2086,45 +1605,6 @@ public class AddonScreen extends Screen {
                 }
                 return;
             }
-
-            case 110 -> cfg.playerTagsEnabled = !cfg.playerTagsEnabled;
-            case 111 -> cfg.playerTagsIn3d = !cfg.playerTagsIn3d;
-            case 112 -> cfg.playerTagsInTab = !cfg.playerTagsInTab;
-            case 113 -> cfg.playerTagsMinimap = !cfg.playerTagsMinimap;
-            case 129 -> cfg.playerTagsInChat = !cfg.playerTagsInChat;
-            case 115 -> {
-                draftTagRole = 0;
-                if (draftTagColor == 0 && "ВРАГ".equalsIgnoreCase(draftTagBadge)) {
-                    draftTagColor = 1;
-                    draftTagBadge = "";
-                }
-                return;
-            }
-            case 116 -> {
-                draftTagRole = 1;
-                if (draftTagColor == 1 && draftTagBadge.isEmpty()) {
-                    draftTagColor = 0;
-                }
-                return;
-            }
-            case 118 -> {
-                draftColorNick = !draftColorNick;
-                return;
-            }
-            case 119 -> {
-                if (draftTagName == null || draftTagName.isBlank()) {
-                    editingTextTarget = 4;
-                    textEditBuf = "";
-                    return;
-                }
-                cfg.playerTagsEnabled = true;
-                cfg.upsertPlayerTag(draftTagName, draftTagRole, draftTagColor, draftTagBadge, draftColorNick);
-                draftTagName = "";
-                return;
-            }
-            case 130 -> { tagFilterMode = 0; tagListScroll = 0; return; }
-            case 131 -> { tagFilterMode = 1; tagListScroll = 0; return; }
-            case 132 -> { tagFilterMode = 2; tagListScroll = 0; return; }
         }
         cfg.save();
     }

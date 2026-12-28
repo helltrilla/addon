@@ -9,78 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 public class AddonConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("addon.json");
-
-    private transient volatile Map<String, PlayerTagEntry> fastTagLookup = Collections.emptyMap();
-    private transient volatile int tagVersion = 1;
-
-    public static final String[] PRESET_DIAMONDS = {
-            "minecraft:diamond_ore",
-            "minecraft:deepslate_diamond_ore",
-            "minecraft:diamond_block"
-    };
-
-    public static final String[] PRESET_NETHERITE = {
-            "minecraft:ancient_debris",
-            "minecraft:netherite_block",
-            "minecraft:gilded_blackstone"
-    };
-
-    public static final String[] PRESET_ORES = {
-            "minecraft:emerald_ore",
-            "minecraft:deepslate_emerald_ore",
-            "minecraft:gold_ore",
-            "minecraft:deepslate_gold_ore",
-            "minecraft:nether_gold_ore",
-            "minecraft:iron_ore",
-            "minecraft:deepslate_iron_ore",
-            "minecraft:lapis_ore",
-            "minecraft:deepslate_lapis_ore"
-    };
-
-    public static final String[] PRESET_STORAGE = {
-            "minecraft:chest",
-            "minecraft:trapped_chest",
-            "minecraft:ender_chest",
-            "minecraft:barrel",
-            "minecraft:shulker_box",
-            "minecraft:white_shulker_box",
-            "minecraft:orange_shulker_box",
-            "minecraft:magenta_shulker_box",
-            "minecraft:light_blue_shulker_box",
-            "minecraft:yellow_shulker_box",
-            "minecraft:lime_shulker_box",
-            "minecraft:pink_shulker_box",
-            "minecraft:gray_shulker_box",
-            "minecraft:light_gray_shulker_box",
-            "minecraft:cyan_shulker_box",
-            "minecraft:purple_shulker_box",
-            "minecraft:blue_shulker_box",
-            "minecraft:brown_shulker_box",
-            "minecraft:green_shulker_box",
-            "minecraft:red_shulker_box",
-            "minecraft:black_shulker_box"
-    };
-
-    public static final String[] PRESET_SPAWNERS = {
-            "minecraft:spawner",
-            "minecraft:trial_spawner",
-            "minecraft:vault"
-    };
-
-    public static final String[] PRESET_CUSTOM_3D = {
-            "entity:all_custom"
-    };
 
     public static class CommandBind {
         public int     keyCode = 0;
@@ -124,27 +57,6 @@ public class AddonConfig {
         }
     }
 
-    public static class PlayerTagEntry {
-        public String  name       = "";
-        public int     role       = 0;    // 0 = Соклан (Значок), 1 = Враг / Метка
-        public int     colorIndex = 1;    // 0..7 palette index (0=Алый, 1=Изумруд, 2=Белый, 3=Золото, 4=Голубой, 5=Фиолет, 6=Оранж, 7=Розовый)
-        public String  badgeText  = "";   // Optional word on colored pill background (e.g. "ВРАГ", "ЛИДЕР")
-        public boolean colorNick  = true; // Color player's nickname in chosen color
-        public boolean enabled    = true;
-
-        public PlayerTagEntry() {
-        }
-
-        public PlayerTagEntry(String name, int role, int colorIndex, String badgeText, boolean colorNick, boolean enabled) {
-            this.name = name;
-            this.role = role;
-            this.colorIndex = colorIndex;
-            this.badgeText = badgeText;
-            this.colorNick = colorNick;
-            this.enabled = enabled;
-        }
-    }
-
     // === 1. Auto-Clicker Settings ===
     public boolean clickerEnabled   = false;
     public double  targetCps        = 15.50; // Exact 0.01 CPS precision (e.g. 29.32)
@@ -160,14 +72,7 @@ public class AddonConfig {
     public int openGuiBind       = GLFW.GLFW_KEY_RIGHT_SHIFT;
     public int toggleClickerBind = GLFW.GLFW_KEY_F6;
 
-    // === 2. Real Through-Wall Block X-Ray ===
-    public boolean      xrayEnabled    = false;
-    public int          xrayToggleBind = GLFW.GLFW_KEY_X;
-    public int          xrayPickBind   = GLFW.GLFW_KEY_Y; // Aim at block + press to highlight through walls
-    public int          xrayRadius     = 48;              // 16 .. 96 blocks
-    public List<String> xrayBlocks     = createDefaultXrayBlocks();
-
-    // === 3. QoL Visual & Movement Boosts ===
+    // === 2. QoL Visual & Movement Boosts ===
     public boolean fullBright          = false; // 100% daylight in caves/mines without torches
     public boolean antiBlind           = false; // Visual-only Blindness & Darkness fog removal
     public boolean autoSprint          = false; // Legit vanilla sprintKey auto-hold
@@ -176,21 +81,21 @@ public class AddonConfig {
     public boolean noHurtCam           = false; // Disable screen tilt/shake on damage
     public boolean chatStackDuplicates = true;  // Stack identical spam messages into [x2], [x3]...
 
-    // === 4. Multi-Window Split Chat by Keywords ===
+    // === 3. Multi-Window Split Chat by Keywords ===
     public boolean                splitChatEnabled = false;
     public int                    nextWindowUid    = 10;
     public List<ChatFilterWindow> chatWindows      = createDefaultChatWindows();
 
-    // === 5. Custom Key-to-Command Binds ===
+    // === 4. Custom Key-to-Command Binds ===
     public List<CommandBind> commandBinds = createDefaultCommandBinds();
 
-    // === 6. Configurable Auto-Message (1–7+ minutes) ===
+    // === 5. Configurable Auto-Message (1–7+ minutes) ===
     public boolean autoMsgEnabled     = false;
     public double  autoMsgIntervalMin = 3.0; // Adjustable 1.0 .. 7.0 min on slider (0.5 .. 15.0 via wheel)
     public int     autoMsgJitterSec   = 5;   // Anti-spam random offset (± seconds)
     public String  autoMsgText        = "!Куплю/продам редкие ресурсы — писать в лс!";
 
-    // === 7. HD Real-Location Minimap & Player Radar ===
+    // === 6. HD Real-Location Minimap ===
     public boolean minimapEnabled     = true;
     public boolean minimapRotate      = true;  // Rotate with camera yaw (false = North-Up)
     public boolean minimapShowHeads   = true;  // Draw real 8x8 player skin faces + hat overlay
@@ -204,15 +109,7 @@ public class AddonConfig {
     public int     minimapX           = 8;
     public int     minimapY           = 8;
 
-    // === 8. Player Tags (Clanmates Badge + Enemies / Custom Colored Pill Tags + Tiny Chat Icons) ===
-    public boolean              playerTagsEnabled = true;
-    public boolean              playerTagsIn3d    = true;
-    public boolean              playerTagsInTab   = true;
-    public boolean              playerTagsMinimap = true;
-    public boolean              playerTagsInChat  = true;
-    public List<PlayerTagEntry> playerTags        = new ArrayList<>();
-
-    // === 9. Opt-In Clan Stats Sharing & Optional Contacts ===
+    // === 7. Opt-In Clan Stats Sharing & Optional Contacts ===
     public boolean clanShareConfirmed   = false;
     public boolean shareClanPoints      = true;
     public boolean shareClanGold        = true;
@@ -227,19 +124,6 @@ public class AddonConfig {
     public String  contactTelegram      = "";
     public String  contactDiscord       = "";
 
-    public static List<String> createDefaultXrayBlocks() {
-        List<String> list = new ArrayList<>();
-        for (String id : PRESET_DIAMONDS)  if (!list.contains(id)) list.add(id);
-        for (String id : PRESET_NETHERITE) if (!list.contains(id)) list.add(id);
-        list.add("minecraft:emerald_ore");
-        list.add("minecraft:deepslate_emerald_ore");
-        for (String id : PRESET_SPAWNERS)  if (!list.contains(id)) list.add(id);
-        list.add("minecraft:chest");
-        list.add("minecraft:ender_chest");
-        list.add("minecraft:shulker_box");
-        return list;
-    }
-
     public static List<CommandBind> createDefaultCommandBinds() {
         List<CommandBind> binds = new ArrayList<>();
         binds.add(new CommandBind(GLFW.GLFW_KEY_G, "/spawn", false));
@@ -253,27 +137,6 @@ public class AddonConfig {
         list.add(new ChatFilterWindow(1, "Клан", "[Клан], Клан, [C]", true, true, false, -1, -1));
         list.add(new ChatFilterWindow(2, "ЛС & Трейд", "ЛС, ->, <-, шепчет, Трейд, [ЛС]", true, true, false, -1, -2));
         return list;
-    }
-
-    public boolean hasPreset(String[] group) {
-        if (xrayBlocks == null || group.length == 0) return false;
-        return xrayBlocks.contains(group[0]);
-    }
-
-    public void togglePreset(String[] group) {
-        if (xrayBlocks == null) xrayBlocks = new ArrayList<>();
-        boolean remove = hasPreset(group);
-        if (remove) {
-            for (String id : group) {
-                xrayBlocks.remove(id);
-            }
-        } else {
-            for (String id : group) {
-                if (!xrayBlocks.contains(id)) {
-                    xrayBlocks.add(id);
-                }
-            }
-        }
     }
 
     public static AddonConfig load() {
@@ -299,21 +162,6 @@ public class AddonConfig {
         buttonMode = Math.max(0, Math.min(2, buttonMode));
         triggerMode = Math.max(0, Math.min(1, triggerMode));
         jitterMs = Math.max(0, Math.min(250, jitterMs));
-
-        xrayRadius = Math.max(16, Math.min(96, xrayRadius));
-        if (xrayBlocks == null) {
-            xrayBlocks = createDefaultXrayBlocks();
-        } else {
-            Set<String> dedup = new LinkedHashSet<>();
-            for (String s : xrayBlocks) {
-                if (s != null && !s.isBlank()) {
-                    String clean = s.trim().toLowerCase();
-                    if (!clean.contains(":")) clean = "minecraft:" + clean;
-                    dedup.add(clean);
-                }
-            }
-            xrayBlocks = new ArrayList<>(dedup);
-        }
 
         if (chatWindows == null) {
             chatWindows = createDefaultChatWindows();
@@ -353,19 +201,6 @@ public class AddonConfig {
         minimapSize = Math.max(72, Math.min(176, minimapSize <= 0 ? 106 : minimapSize));
         minimapZoomBlocks = Math.max(16, Math.min(240, minimapZoomBlocks <= 0 ? 64 : minimapZoomBlocks));
 
-        if (playerTags == null) {
-            playerTags = new ArrayList<>();
-        } else {
-            playerTags.removeIf(t -> t == null || t.name == null || t.name.isBlank());
-            for (PlayerTagEntry t : playerTags) {
-                t.name = t.name.trim();
-                t.role = (t.role == 1) ? 1 : 0;
-                t.colorIndex = Math.max(0, Math.min(7, t.colorIndex));
-                if (t.badgeText == null) t.badgeText = "";
-                if (t.badgeText.length() > 18) t.badgeText = t.badgeText.substring(0, 18);
-            }
-        }
-
         totalBlocksMined     = Math.max(0L, totalBlocksMined);
         cachedClanPoints     = Math.max(0L, cachedClanPoints);
         dailyClanPoints      = Math.max(0L, dailyClanPoints);
@@ -382,68 +217,6 @@ public class AddonConfig {
         if (contactDiscord == null) contactDiscord = "";
         else contactDiscord = contactDiscord.trim();
         if (contactDiscord.length() > 64) contactDiscord = contactDiscord.substring(0, 64);
-
-        rebuildTagLookup();
-    }
-
-    public void rebuildTagLookup() {
-        if (!playerTagsEnabled || playerTags == null || playerTags.isEmpty()) {
-            fastTagLookup = Collections.emptyMap();
-        } else {
-            Map<String, PlayerTagEntry> map = new HashMap<>(playerTags.size() * 2);
-            for (PlayerTagEntry t : playerTags) {
-                if (t != null && t.enabled && t.name != null && !t.name.isEmpty()) {
-                    map.put(t.name.toLowerCase(Locale.ROOT), t);
-                }
-            }
-            fastTagLookup = map.isEmpty() ? Collections.emptyMap() : map;
-        }
-        tagVersion++;
-    }
-
-    public int getTagVersion() {
-        return tagVersion;
-    }
-
-    public PlayerTagEntry findPlayerTag(String rawName) {
-        Map<String, PlayerTagEntry> map = this.fastTagLookup;
-        if (map.isEmpty() || !playerTagsEnabled || rawName == null || rawName.isEmpty()) return null;
-        return map.get(rawName.toLowerCase(Locale.ROOT));
-    }
-
-    public PlayerTagEntry findPlayerTagAnyState(String rawName) {
-        if (rawName == null || rawName.isBlank() || playerTags == null) return null;
-        String needle = rawName.trim();
-        for (PlayerTagEntry t : playerTags) {
-            if (t != null && t.name != null && t.name.equalsIgnoreCase(needle)) {
-                return t;
-            }
-        }
-        return null;
-    }
-
-    public void upsertPlayerTag(String rawName, int role, int colorIndex, String badgeText, boolean colorNick) {
-        if (rawName == null || rawName.isBlank()) return;
-        if (playerTags == null) playerTags = new ArrayList<>();
-        String clean = rawName.trim();
-        if (clean.length() > 32) clean = clean.substring(0, 32);
-        String cleanBadge = badgeText == null ? "" : badgeText.trim();
-        if (cleanBadge.length() > 18) cleanBadge = cleanBadge.substring(0, 18);
-
-        for (PlayerTagEntry existing : playerTags) {
-            if (existing != null && existing.name != null && existing.name.equalsIgnoreCase(clean)) {
-                existing.name = clean;
-                existing.role = (role == 1) ? 1 : 0;
-                existing.colorIndex = Math.max(0, Math.min(7, colorIndex));
-                existing.badgeText = cleanBadge;
-                existing.colorNick = colorNick;
-                existing.enabled = true;
-                save();
-                return;
-            }
-        }
-        playerTags.add(new PlayerTagEntry(clean, (role == 1) ? 1 : 0, Math.max(0, Math.min(7, colorIndex)), cleanBadge, colorNick, true));
-        save();
     }
 
     public void save() {
@@ -493,22 +266,5 @@ public class AddonConfig {
                 yield "K" + code;
             }
         };
-    }
-
-    public static String formatBindShort(int code) {
-        if (code == 0) return "---";
-        if (code < 0) {
-            int btn = -1 - code;
-            return switch (btn) {
-                case GLFW.GLFW_MOUSE_BUTTON_LEFT   -> "LMB";
-                case GLFW.GLFW_MOUSE_BUTTON_RIGHT  -> "RMB";
-                case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MMB";
-                case GLFW.GLFW_MOUSE_BUTTON_4      -> "M4";
-                case GLFW.GLFW_MOUSE_BUTTON_5      -> "M5";
-                default -> "M" + (btn + 1);
-            };
-        }
-        String full = formatBind(code);
-        return full.length() > 4 ? full.substring(0, 4) : full;
     }
 }

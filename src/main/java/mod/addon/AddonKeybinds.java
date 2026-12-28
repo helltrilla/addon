@@ -15,16 +15,12 @@ public final class AddonKeybinds {
 
     public static final KeyMapping KEY_OPEN_GUI       = new KeyMapping("key.addon.open_gui",         GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY);
     public static final KeyMapping KEY_TOGGLE_CLICKER = new KeyMapping("key.addon.toggle_clicker",   GLFW.GLFW_KEY_F6,          CATEGORY);
-    public static final KeyMapping KEY_TOGGLE_XRAY    = new KeyMapping("key.addon.toggle_xray",      GLFW.GLFW_KEY_X,           CATEGORY);
-    public static final KeyMapping KEY_PICK_XRAY      = new KeyMapping("key.addon.pick_xray",        GLFW.GLFW_KEY_Y,           CATEGORY);
     public static final KeyMapping KEY_ZOOM_OUT       = new KeyMapping("key.addon.minimap_zoom_out", GLFW.GLFW_KEY_MINUS,       CATEGORY);
     public static final KeyMapping KEY_ZOOM_IN        = new KeyMapping("key.addon.minimap_zoom_in",  GLFW.GLFW_KEY_EQUAL,       CATEGORY);
 
     private static final KeyMapping[] ALL_ADDON_KEYS = {
             KEY_OPEN_GUI,
             KEY_TOGGLE_CLICKER,
-            KEY_TOGGLE_XRAY,
-            KEY_PICK_XRAY,
             KEY_ZOOM_OUT,
             KEY_ZOOM_IN
     };
@@ -75,8 +71,6 @@ public final class AddonKeybinds {
         if (cfg == null) return;
         KEY_OPEN_GUI.setKey(fromConfigCode(cfg.openGuiBind));
         KEY_TOGGLE_CLICKER.setKey(fromConfigCode(cfg.toggleClickerBind));
-        KEY_TOGGLE_XRAY.setKey(fromConfigCode(cfg.xrayToggleBind));
-        KEY_PICK_XRAY.setKey(fromConfigCode(cfg.xrayPickBind));
         KEY_ZOOM_OUT.setKey(fromConfigCode(cfg.minimapZoomOutBind));
         KEY_ZOOM_IN.setKey(fromConfigCode(cfg.minimapZoomInBind));
 
@@ -110,10 +104,8 @@ public final class AddonKeybinds {
                 switch (i) {
                     case 0 -> cfg.openGuiBind        = (cur == 0 ? GLFW.GLFW_KEY_RIGHT_SHIFT : cur);
                     case 1 -> cfg.toggleClickerBind  = cur;
-                    case 2 -> cfg.xrayToggleBind     = cur;
-                    case 3 -> cfg.xrayPickBind       = cur;
-                    case 4 -> cfg.minimapZoomOutBind = cur;
-                    case 5 -> cfg.minimapZoomInBind  = cur;
+                    case 2 -> cfg.minimapZoomOutBind = cur;
+                    case 3 -> cfg.minimapZoomInBind  = cur;
                 }
             }
         }
